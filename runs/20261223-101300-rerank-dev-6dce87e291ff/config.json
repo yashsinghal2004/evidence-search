@@ -1,0 +1,19 @@
+{
+  "split": "validation",
+  "first_stage": "hybrid",
+  "index": "artifacts\\index\\D1-seed42-e1",
+  "encoder": "artifacts\\models\\D1-seed42\\epoch1",
+  "depths": [
+    10,
+    20,
+    50
+  ],
+  "cross_encoder": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "cross_encoder_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "max_length": 512,
+  "batch_size": 16,
+  "padding": "longest-in-batch",
+  "truncation": "only_second",
+  "threads": 6,
+  "n_queries": 121
+}

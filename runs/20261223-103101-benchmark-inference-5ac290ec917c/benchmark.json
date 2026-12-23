@@ -1,0 +1,63 @@
+{
+  "torch_fp32": {
+    "backend": "torch_fp32",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 12.163748808674521,
+    "latency_ms_p50": 1686.424600018654,
+    "latency_ms_p95": 1856.2898999953177,
+    "peak_rss_mb": 683.13671875,
+    "model_bytes": 90870598,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 0.0,
+    "mean_abs_diff_vs_torch": 0.0,
+    "top10_overlap_vs_torch": 1.0,
+    "ndcg10": 0.6872610198390627,
+    "ndcg10_delta_vs_torch": 0.0
+  },
+  "onnx_fp32": {
+    "backend": "onnx_fp32",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 7.511523027845222,
+    "latency_ms_p50": 2762.4869999999646,
+    "latency_ms_p95": 2997.266499995021,
+    "peak_rss_mb": 1959.6796875,
+    "model_bytes": 90986579,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 7.62939453125e-06,
+    "mean_abs_diff_vs_torch": 1.461933948121441e-06,
+    "top10_overlap_vs_torch": 1.0,
+    "ndcg10": 0.6872610198390627,
+    "ndcg10_delta_vs_torch": 0.0
+  },
+  "onnx_int8": {
+    "backend": "onnx_int8",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 9.696574074804742,
+    "latency_ms_p50": 2147.980599984294,
+    "latency_ms_p95": 2320.7568999787327,
+    "peak_rss_mb": 2289.921875,
+    "model_bytes": 23041057,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 1.0579828023910522,
+    "mean_abs_diff_vs_torch": 0.2161431461572647,
+    "top10_overlap_vs_torch": 0.9661157024793389,
+    "ndcg10": 0.6878859162520435,
+    "ndcg10_delta_vs_torch": 0.0006248964129808021
+  },
+  "_notes": {
+    "fp32_agreement_tolerance_abs": 0.001,
+    "gpu_fp16_vs_fp32": "NOT MEASURED: torch CPU build, no CUDA"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "first_stage_only": {
+    "nDCG@10": 0.655283804859136,
+    "Recall@10": 0.7831955922865014,
+    "MRR@10": 0.6252623638987276,
+    "Recall@100": 0.9735537190082645,
+    "latency_note": "see eval-dev for first-stage latency"
+  },
+  "rerank@10": {
+    "nDCG@10": 0.6750325695232565,
+    "Recall@10": 0.7831955922865014,
+    "MRR@10": 0.644601862783681,
+    "Recall@100": 0.9735537190082645,
+    "candidate_recall_at_depth": 0.7831955922865015,
+    "ce_latency_ms_p50": 839.8090999980923,
+    "ce_latency_ms_p95": 870.4402000003029,
+    "ce_latency_ms_mean": 781.5688299975591,
+    "latency_n": 30
+  },
+  "rerank@20": {
+    "nDCG@10": 0.6872610198390627,
+    "Recall@10": 0.8162534435261708,
+    "MRR@10": 0.6500852682670865,
+    "Recall@100": 0.9735537190082645,
+    "candidate_recall_at_depth": 0.8782369146005511,
+    "ce_latency_ms_p50": 1678.4049000125378,
+    "ce_latency_ms_p95": 1768.3433000056539,
+    "ce_latency_ms_mean": 1615.4609166658095,
+    "latency_n": 30
+  },
+  "rerank@50": {
+    "nDCG@10": 0.6940672589949873,
+    "Recall@10": 0.8327823691460055,
+    "MRR@10": 0.6551948051948052,
+    "Recall@100": 0.9735537190082645,
+    "candidate_recall_at_depth": 0.9526170798898073,
+    "ce_latency_ms_p50": 4174.430299986852,
+    "ce_latency_ms_p95": 4316.257400001632,
+    "ce_latency_ms_mean": 4085.0406733341515,
+    "latency_n": 30
+  }
+}

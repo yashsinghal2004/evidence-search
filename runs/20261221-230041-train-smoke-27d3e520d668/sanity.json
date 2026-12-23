@@ -1,0 +1,13 @@
+{
+  "steps": 5,
+  "losses": [
+    0.2161,
+    1.1019,
+    0.099,
+    1.2926,
+    0.1398
+  ],
+  "tensors_changed": 101,
+  "reload_matches": true,
+  "rebuilt_index_self_hit": true
+}

@@ -1,0 +1,33 @@
+{
+  "split": "validation",
+  "n_queries": 121,
+  "modes": [
+    "bm25",
+    "dense",
+    "hybrid"
+  ],
+  "depth": 100,
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "index_manifest": {
+    "spec": {
+      "corpus_sha256": "4bf8193b772d1cb2a7a9d3f7ab5bd18911c2dd894a1fb0895e5a979b08ca8eed",
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "doc_format": "title. text",
+      "pooling": "model-native",
+      "max_seq_length": 256,
+      "precision": "float32",
+      "normalized": true
+    },
+    "n_docs": 5183,
+    "dim": 384,
+    "truncated_fraction": 0.7158016592706926,
+    "doc_ids_sha256": "987f20b5ce1eabc39c9804b89d14d78e980fec07f88d2192e1d52946a8b3813f"
+  },
+  "bm25": {
+    "k1": 1.2,
+    "b": 0.75
+  },
+  "rrf_k": 60,
+  "seed": 42
+}

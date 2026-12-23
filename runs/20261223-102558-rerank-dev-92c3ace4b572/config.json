@@ -1,0 +1,18 @@
+{
+  "split": "validation",
+  "first_stage": "bm25",
+  "index": "artifacts/index/minilm-base",
+  "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+  "depths": [
+    10,
+    20
+  ],
+  "cross_encoder": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "cross_encoder_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "max_length": 512,
+  "batch_size": 16,
+  "padding": "longest-in-batch",
+  "truncation": "only_second",
+  "threads": 6,
+  "n_queries": 121
+}

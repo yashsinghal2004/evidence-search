@@ -1,0 +1,18 @@
+{
+  "experiment": "G",
+  "lr": 1e-05,
+  "epochs": 1,
+  "batch_size": 8,
+  "seed": 42,
+  "n_pairs": 2752,
+  "pair_stats": {
+    "pos": 688,
+    "neg": 2064
+  },
+  "loss": "BCEWithLogits(single logit)",
+  "depth": 20,
+  "first_stage_file": "runs\\20261223-101300-rerank-dev-6dce87e291ff\\first_stage.json",
+  "max_length": 512,
+  "base_model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "base_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+}

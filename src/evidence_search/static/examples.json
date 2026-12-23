@@ -1,0 +1,20 @@
+{
+ "source": "VALIDATION split of SciFact train queries (never test)",
+ "examples": [
+  {
+   "id": "687",
+   "query": "Lamins are found within the inner layer of the nuclear membrane of all cells.",
+   "why": "neural/rerank beat BM25 here (paraphrase)"
+  },
+  {
+   "id": "69",
+   "query": "Activation of PPM1D enhances p53 function.",
+   "why": "BM25 beat the reranker here (exact term)"
+  },
+  {
+   "id": "351",
+   "query": "Distant CREs are important for transcriptional regulation.",
+   "why": "every system missed here (vocabulary gap)"
+  }
+ ]
+}

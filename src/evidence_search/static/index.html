@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence Search</title>
+<style>
+  :root { --bg:#fafaf8; --fg:#1d2226; --muted:#5b646b; --line:#d9dcd8; --acc:#1f5f8b; --card:#fff;
+          --warn:#8a5a00; --warnbg:#fff6e0; --bad:#a1262c; --up:#1b6e3a; --down:#a1262c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181b; --fg:#e8eaec; --muted:#9aa4ab;
+     --line:#2c343a; --acc:#7db9e8; --card:#1b2126; --warn:#f0c36d; --warnbg:#2c2410; --bad:#ff8a8f;
+     --up:#6fd08c; --down:#ff8a8f; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 16px; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input[type=search] { flex:1 1 320px; padding:12px; font:inherit; border:1px solid var(--line); border-radius:8px;
+     background:var(--card); color:var(--fg); }
+  button { font:inherit; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card);
+     color:var(--fg); cursor:pointer; } button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  @media (prefers-color-scheme: dark) { button.primary { color:#08131c; } }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+  .examples { margin:10px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:.9rem; color:var(--muted); }
+  .examples button { font-size:.85rem; padding:6px 10px; text-align:left; }
+  .banner { padding:8px 12px; border-radius:8px; margin:10px 0; background:var(--warnbg); color:var(--warn); font-size:.9rem; }
+  .banner.err { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  .cols { display:grid; grid-template-columns:1fr; gap:16px; margin-top:16px; }
+  @media (min-width: 800px) { .cols.two { grid-template-columns:1fr 1fr; } }
+  .col h2 { font-size:1rem; margin:0 0 4px; } .meta { color:var(--muted); font-size:.82rem; margin-bottom:8px; }
+  ol { list-style:none; padding:0; margin:0; } li.r { background:var(--card); border:1px solid var(--line);
+     border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .t { font-weight:600; } .snip { color:var(--muted); font-size:.92rem; } mark { background:#ffe58a; color:#1d2226; border-radius:2px; }
+  .chips { font-size:.78rem; color:var(--muted); margin-top:4px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .up { color:var(--up); } .down { color:var(--down); } .fb button { padding:2px 8px; font-size:.78rem; }
+  .skeleton { color:var(--muted); } footer { margin-top:28px; color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Evidence Search</h1>
+  <p class="sub">Type a scientific claim; get related abstracts to inspect. Retrieval only &mdash; this does not judge whether a claim is true, and scores are not confidence.</p>
+  <div id="banner" class="banner" hidden></div>
+  <form id="f" role="search">
+    <label for="q" hidden>Claim or question</label>
+    <input id="q" type="search" maxlength="500" placeholder="e.g. a claim from a paper (press / to focus)" autocomplete="off" required>
+    <button class="primary" type="submit" id="go">Search</button>
+    <button type="button" id="cmp">Compare with BM25</button>
+  </form>
+  <div class="examples" id="examples" aria-label="Validation examples"></div>
+  <div id="status" role="status" aria-live="polite" class="skeleton"></div>
+  <div id="out" class="cols"></div>
+  <footer>
+    <label><input type="checkbox" id="fbopt"> Allow saving my Relevant / Not relevant clicks locally (no query text is stored)</label><br>
+    Highlights show <em>keyword matches</em> only. <a href="/report" id="reportlink">Benchmark report</a>
+  </footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const STOP = new Set("a an and are as at be by for from in is it of on or that the to with was were".split(" "));
+let lastTerms = [];
+
+function terms(q) { return [...new Set((q.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(t => !STOP.has(t) && t.length > 1))]; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function highlight(node, text) {            // safe: only text nodes + <mark> elements
+  if (!lastTerms.length) { node.textContent = text; return; }
+  const re = new RegExp("(?<![\\p{L}\\p{N}])(" + lastTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+  text.split(re).forEach((part, i) => { if (i % 2) node.appendChild(el("mark", null, part)); else node.appendChild(document.createTextNode(part)); });
+}
+async function api(query, mode, topK = 5, client = "api") {
+  const r = await fetch("/v1/search", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, mode, top_k: topK, client }) });
+  const body = await r.json();
+  if (!r.ok) { const d = body.detail || {}; throw new Error((d.error || ("HTTP " + r.status)) + (d.reason ? ": " + d.reason : "")); }
+  return body;
+}
+function column(title, res, baseRanks) {
+  const col = el("section", "col"); col.appendChild(el("h2", null, title));
+  const timings = Object.entries(res.timings_ms).map(([k, v]) => k + " " + v.toFixed(0) + " ms").join(" · ");
+  col.appendChild(el("div", "meta", "pipeline: " + res.pipeline + " · " + timings));
+  if (res.fallback_reason) col.appendChild(el("div", "banner", "Degraded: " + res.fallback_reason + " (served by " + res.pipeline + ")"));
+  if (!res.results.length) { col.appendChild(el("p", null, "No documents share a term with this query. Try different wording.")); return col; }
+  const ol = el("ol");
+  res.results.forEach(r => {
+    const li = el("li", "r"); const t = el("div", "t"); highlight(t, r.rank + ". " + r.title); li.appendChild(t);
+    const s = el("div", "snip"); highlight(s, r.snippet); li.appendChild(s);
+    const chips = el("div", "chips"); chips.appendChild(el("span", null, "id " + r.id));
+    if (baseRanks) { const b = baseRanks[r.id]; const d = b == null ? null : b - r.rank;
+      chips.appendChild(el("span", d > 0 ? "up" : d < 0 ? "down" : "", b == null ? "new vs BM25 top-10" : d === 0 ? "same rank as BM25" : (d > 0 ? "▲ " : "▼ ") + Math.abs(d) + " vs BM25 (BM25 rank " + b + ")")); }
+    Object.entries(r.scores).forEach(([k, v]) => chips.appendChild(el("span", null, k + " " + v.toFixed(3))));
+    if ($("fbopt").checked) { const fb = el("span", "fb");
+      [["relevant", "Relevant"], ["not_relevant", "Not relevant"]].forEach(([label, txt]) => { const b = el("button", null, txt); b.type = "button";
+        b.onclick = async () => { await fetch("/v1/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request_id: res.request_id, doc_id: r.id, rank: r.rank, label, consent: true }) }); fb.textContent = "saved"; }; fb.appendChild(b); });
+      chips.appendChild(fb); }
+    li.appendChild(chips); ol.appendChild(li); });
+  col.appendChild(ol); return col;
+}
+async function run(compare) {
+  const q = $("q").value.trim(); if (!q) return;
+  lastTerms = terms(q); $("out").textContent = ""; $("status").textContent = "Searching…"; $("go").disabled = $("cmp").disabled = true;
+  try {
+    if (compare) {
+      const [base, sel] = await Promise.all([api(q, "bm25", 10, "ui_compare"), api(q, "auto", 10, "ui_compare")]);
+      const ranks = Object.fromEntries(base.results.map(r => [r.id, r.rank]));
+      $("out").className = "cols two"; $("out").append(column("BM25 (keyword baseline)", base), column("Selected pipeline (" + sel.pipeline + ")", sel, ranks));
+      banner(sel);
+    } else {
+      const res = await api(q, "auto", 5); $("out").className = "cols"; $("out").append(column("Results", res)); banner(res);
+    }
+    $("status").textContent = "";
+  } catch (e) { $("status").textContent = ""; const b = el("div", "banner err", "Search failed: " + e.message + ". Try again, or choose another query."); $("out").className = "cols"; $("out").append(b); }
+  finally { $("go").disabled = $("cmp").disabled = false; }
+}
+function banner(res) {
+  const parts = [];
+  if (res.data_version.startsWith("offline-fixture")) parts.push("OFFLINE FIXTURE DEMO: 14 invented abstracts, not real papers.");
+  if (res.provisional) parts.push("Provisional build: no validated pipeline has been frozen, so BM25 is used.");
+  const b = $("banner"); b.hidden = !parts.length; b.textContent = parts.join(" ");
+}
+$("f").addEventListener("submit", e => { e.preventDefault(); run(false); });
+$("cmp").addEventListener("click", () => run(true));
+document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); } });
+fetch("/v1/examples").then(r => r.json()).then(j => { const box = $("examples"); if (!j.examples.length) return; box.appendChild(document.createTextNode("Validation examples:"));
+  j.examples.forEach(ex => { const b = el("button", null, ex.query.length > 70 ? ex.query.slice(0, 67) + "…" : ex.query); b.type = "button"; b.title = ex.query;
+    b.onclick = () => { $("q").value = ex.query; run(true); }; box.appendChild(b); }); });
+const qs = new URLSearchParams(location.search);
+if (qs.get("q")) { $("q").value = qs.get("q").slice(0, 500); run(qs.get("compare") === "1"); }
+fetch("/health/ready").then(r => r.json()).then(j => { if (j.fixture_demo) { const b = $("banner"); b.hidden = false; b.textContent = "OFFLINE FIXTURE DEMO: 14 invented abstracts, not real papers."; } });
+</script>
+</body>
+</html>

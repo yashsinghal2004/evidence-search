@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evidence-search"
+version = "0.1.0"
+description = "Reproducible search over scientific abstracts: BM25 vs learned ranking, with measured trade-offs."
+requires-python = ">=3.10"
+dependencies = [
+  "bm25s>=0.3,<0.4",
+  "numpy>=2.0",
+  "fastapi>=0.115",
+  "pydantic>=2.7",
+  "uvicorn>=0.30",
+  "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+# Heavy ML stack is a separate group so the offline smoke path stays light.
+ml = ["torch", "sentence-transformers", "transformers", "ir_datasets", "ir_measures", "matplotlib"]
+onnx = ["onnxruntime", "onnx", "onnxscript"]
+
+[project.scripts]
+evidence-search = "evidence_search.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["realmodel: needs downloaded real models (not run in smoke)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/evidence_search/final_eval.py" = ["E501"]  # wide result table formatting

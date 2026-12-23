@@ -1,0 +1,59 @@
+[
+  {
+    "dense": {
+      "nDCG@10": 0.5770788161143896,
+      "Recall@10": 0.6716253443526171,
+      "MRR@10": 0.5520169224714679,
+      "Recall@100": 0.8677685950413223
+    },
+    "E_hybrid": {
+      "nDCG@10": 0.6362826497553759,
+      "Recall@10": 0.7584022038567493,
+      "MRR@10": 0.6066312475403385,
+      "Recall@100": 0.9752066115702479
+    },
+    "index_dir": "artifacts\\index\\D0-seed42-e1",
+    "encode_seconds": 166.67553580000094,
+    "truncated_fraction": 0.7158016592706926,
+    "epoch": 1,
+    "checkpoint": "artifacts\\models\\D0-seed42\\epoch1"
+  },
+  {
+    "dense": {
+      "nDCG@10": 0.5734424462388874,
+      "Recall@10": 0.6716253443526171,
+      "MRR@10": 0.5454873409418863,
+      "Recall@100": 0.8677685950413223
+    },
+    "E_hybrid": {
+      "nDCG@10": 0.6371711888463779,
+      "Recall@10": 0.7666666666666666,
+      "MRR@10": 0.6051390528663255,
+      "Recall@100": 0.9735537190082645
+    },
+    "index_dir": "artifacts\\index\\D0-seed42-e2",
+    "encode_seconds": 179.9283910999984,
+    "truncated_fraction": 0.7158016592706926,
+    "epoch": 2,
+    "checkpoint": "artifacts\\models\\D0-seed42\\epoch2"
+  },
+  {
+    "dense": {
+      "nDCG@10": 0.567791871132857,
+      "Recall@10": 0.6716253443526171,
+      "MRR@10": 0.5379115833661288,
+      "Recall@100": 0.859504132231405
+    },
+    "E_hybrid": {
+      "nDCG@10": 0.6369753998658313,
+      "Recall@10": 0.7666666666666666,
+      "MRR@10": 0.605080020989112,
+      "Recall@100": 0.9669421487603306
+    },
+    "index_dir": "artifacts\\index\\D0-seed42-e3",
+    "encode_seconds": 182.01554960000067,
+    "truncated_fraction": 0.7158016592706926,
+    "epoch": 3,
+    "checkpoint": "artifacts\\models\\D0-seed42\\epoch3"
+  }
+]
