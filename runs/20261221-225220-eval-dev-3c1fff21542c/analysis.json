@@ -1,0 +1,199 @@
+{
+  "examples": {
+    "bm25_wins": [
+      {
+        "qid": "211",
+        "query": "COPI coatmer is involved in viral replication.",
+        "delta_dense_minus_bm25": -1.0,
+        "relevant": [
+          "13794374"
+        ],
+        "bm25_top3": [
+          "13794374",
+          "46202852",
+          "44737533"
+        ],
+        "dense_top3": [
+          "44737533",
+          "2638387",
+          "21274496"
+        ]
+      },
+      {
+        "qid": "1158",
+        "query": "The DESMOND program demonstrates no significant impact on lifestyles outcomes.",
+        "delta_dense_minus_bm25": -1.0,
+        "relevant": [
+          "12584053"
+        ],
+        "bm25_top3": [
+          "12584053",
+          "6841927",
+          "31612088"
+        ],
+        "dense_top3": [
+          "12794099",
+          "28806780",
+          "13906581"
+        ]
+      },
+      {
+        "qid": "1258",
+        "query": "The recruitment of Wdr5 to its target loci depends on Kat8.",
+        "delta_dense_minus_bm25": -1.0,
+        "relevant": [
+          "12040627"
+        ],
+        "bm25_top3": [
+          "12040627",
+          "14191255",
+          "25901598"
+        ],
+        "dense_top3": [
+          "22874817",
+          "28809022",
+          "11615422"
+        ]
+      },
+      {
+        "qid": "1157",
+        "query": "The DESMOND program demonstrates no significant impact on biochemical outcomes.",
+        "delta_dense_minus_bm25": -1.0,
+        "relevant": [
+          "12584053"
+        ],
+        "bm25_top3": [
+          "12584053",
+          "6841927",
+          "31612088"
+        ],
+        "dense_top3": [
+          "3321943",
+          "32322418",
+          "2062382"
+        ]
+      },
+      {
+        "qid": "1364",
+        "query": "Venules have less significant tunica adventitia than arterioles.",
+        "delta_dense_minus_bm25": -1.0,
+        "relevant": [
+          "8290953"
+        ],
+        "bm25_top3": [
+          "8290953",
+          "1122279",
+          "23513718"
+        ],
+        "dense_top3": [
+          "2593298",
+          "25175997",
+          "3896759"
+        ]
+      }
+    ],
+    "dense_wins": [
+      {
+        "qid": "1190",
+        "query": "The amount of publicly available DNA data doubles every 10 months.",
+        "delta_dense_minus_bm25": 1.0,
+        "relevant": [
+          "30655442"
+        ],
+        "bm25_top3": [
+          "14482051",
+          "24979644",
+          "36355784"
+        ],
+        "dense_top3": [
+          "30655442",
+          "28069701",
+          "4283694"
+        ]
+      },
+      {
+        "qid": "342",
+        "query": "Diabetic patients with acute coronary syndrome experience decreased short-term and long-term risk for bleeding events.",
+        "delta_dense_minus_bm25": 0.5109559939712153,
+        "relevant": [
+          "7873737",
+          "5884524"
+        ],
+        "bm25_top3": [
+          "19308127",
+          "308862",
+          "5884524"
+        ],
+        "dense_top3": [
+          "5884524",
+          "23783727",
+          "6158879"
+        ]
+      },
+      {
+        "qid": "688",
+        "query": "Lamins have no effect on nuclear membrane structure maintenance.",
+        "delta_dense_minus_bm25": 0.5,
+        "relevant": [
+          "4452659"
+        ],
+        "bm25_top3": [
+          "37608303",
+          "14446279",
+          "4701662"
+        ],
+        "dense_top3": [
+          "34747208",
+          "22544171",
+          "4452659"
+        ]
+      },
+      {
+        "qid": "687",
+        "query": "Lamins are found within the inner layer of the nuclear membrane of all cells.",
+        "delta_dense_minus_bm25": 0.5,
+        "relevant": [
+          "4452659"
+        ],
+        "bm25_top3": [
+          "10518721",
+          "3896759",
+          "4701662"
+        ],
+        "dense_top3": [
+          "34747208",
+          "22544171",
+          "4452659"
+        ]
+      },
+      {
+        "qid": "1275",
+        "query": "The tip of the inner tube of the toxic type VI secretion system (T6SS) antibacterial effector in Escherichia coli (E. coli) is decorated with VgrG and PAAR proteins.",
+        "delta_dense_minus_bm25": 0.5,
+        "relevant": [
+          "27731651"
+        ],
+        "bm25_top3": [
+          "4406819",
+          "7481159",
+          "27731651"
+        ],
+        "dense_top3": [
+          "27731651",
+          "23440856",
+          "4406819"
+        ]
+      }
+    ]
+  },
+  "truncation": {
+    "queries_with_truncated_positive": 80,
+    "queries_without": 41,
+    "bm25_ndcg_truncated": 0.7474994928929282,
+    "dense_ndcg_truncated": 0.590009190418914,
+    "hybrid_ndcg_truncated": 0.6747338111467338,
+    "bm25_ndcg_not_truncated": 0.6321676351018495,
+    "dense_ndcg_not_truncated": 0.5715075350815297,
+    "hybrid_ndcg_not_truncated": 0.5938510963667043
+  }
+}

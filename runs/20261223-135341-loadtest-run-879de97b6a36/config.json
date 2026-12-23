@@ -1,0 +1,15 @@
+{
+  "cmd": "run",
+  "configs": "bm25,hybrid_E,rerank_E_d20",
+  "concurrency": "1,4",
+  "seconds_per_run": 60,
+  "repeats": 3,
+  "n_queries": 121,
+  "top_k": 10,
+  "warmup_requests": 30,
+  "load_generator_on_server_host": true,
+  "server": "uvicorn 1 process, MAX_CONCURRENCY=2, MAX_QUEUE=16, TIMEOUT_S=30",
+  "result_cache": "none implemented",
+  "cpu_count": 12,
+  "ram_gb": 15.708648681640625
+}

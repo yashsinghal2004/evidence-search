@@ -1,0 +1,9 @@
+.venv
+runs
+artifacts
+models
+data
+.git
+__pycache__
+*.pyc
+docs/*.png

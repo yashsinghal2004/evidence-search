@@ -1,0 +1,20 @@
+{
+  "git_revision": null,
+  "git_dirty": true,
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "device": "cpu",
+  "torch_threads": 6,
+  "packages": {
+    "torch": "2.16.0",
+    "sentence-transformers": "6.3.0",
+    "transformers": "5.27.1",
+    "numpy": "2.5.5",
+    "bm25s": "0.3.17",
+    "ir_measures": "0.4.3",
+    "ir_datasets": "0.6.3",
+    "fastapi": "0.168.4",
+    "onnxruntime": "1.32.0"
+  }
+}

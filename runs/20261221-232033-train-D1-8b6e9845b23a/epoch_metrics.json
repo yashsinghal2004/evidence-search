@@ -1,0 +1,40 @@
+[
+  {
+    "dense": {
+      "nDCG@10": 0.5861627470969922,
+      "Recall@10": 0.7005509641873278,
+      "MRR@10": 0.5558408762954218,
+      "Recall@100": 0.8633608815426997
+    },
+    "E_hybrid": {
+      "nDCG@10": 0.655283804859136,
+      "Recall@10": 0.7831955922865014,
+      "MRR@10": 0.6252623638987276,
+      "Recall@100": 0.9735537190082645
+    },
+    "index_dir": "artifacts\\index\\D1-seed42-e1",
+    "encode_seconds": 185.6144256000007,
+    "truncated_fraction": 0.7158016592706926,
+    "epoch": 1,
+    "checkpoint": "artifacts\\models\\D1-seed42\\epoch1"
+  },
+  {
+    "dense": {
+      "nDCG@10": 0.5704767355453267,
+      "Recall@10": 0.7005509641873278,
+      "MRR@10": 0.532136298045389,
+      "Recall@100": 0.8512396694214877
+    },
+    "E_hybrid": {
+      "nDCG@10": 0.6476164555579504,
+      "Recall@10": 0.7666666666666666,
+      "MRR@10": 0.6194083694083694,
+      "Recall@100": 0.965289256198347
+    },
+    "index_dir": "artifacts\\index\\D1-seed42-e2",
+    "encode_seconds": 157.69827520000035,
+    "truncated_fraction": 0.7158016592706926,
+    "epoch": 2,
+    "checkpoint": "artifacts\\models\\D1-seed42\\epoch2"
+  }
+]

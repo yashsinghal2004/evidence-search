@@ -1,0 +1,19 @@
+{
+  "weights_changed_tensors": 101,
+  "best_epoch": 1,
+  "best_checkpoint": "artifacts\\models\\D0-seed42\\epoch1",
+  "best_index": "artifacts\\index\\D0-seed42-e1",
+  "best_val_dense": {
+    "nDCG@10": 0.5770788161143896,
+    "Recall@10": 0.6716253443526171,
+    "MRR@10": 0.5520169224714679,
+    "Recall@100": 0.8677685950413223
+  },
+  "best_val_E": {
+    "nDCG@10": 0.6362826497553759,
+    "Recall@10": 0.7584022038567493,
+    "MRR@10": 0.6066312475403385,
+    "Recall@100": 0.9752066115702479
+  },
+  "train_seconds_incl_eval": null
+}

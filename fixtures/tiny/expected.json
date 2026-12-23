@@ -1,0 +1,11 @@
+{
+  "_comment": "Hand-derived BM25 (k1=1.2, b=0.75, no stemming) rankings for the tiny fixture. q2 is a lexical failure on purpose: d01 is relevant but shares no token with the query. q5 and q6 return nothing.",
+  "bm25": {
+    "q1": ["d05"],
+    "q2": ["d04", "d02"],
+    "q3": ["d09", "d08", "d03"],
+    "q4": ["d12", "d13"],
+    "q5": [],
+    "q6": []
+  }
+}

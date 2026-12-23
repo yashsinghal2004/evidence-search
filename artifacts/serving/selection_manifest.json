@@ -1,0 +1,120 @@
+{
+  "rule": {
+    "tolerance_abs_ndcg10": 0.01,
+    "p95_budget_ms": 500.0,
+    "max_fail_rate": 0.01,
+    "primary_comparison": "chosen vs A_bm25"
+  },
+  "candidates": [
+    {
+      "system": "bm25",
+      "val_ndcg10": 0.7084201030628933,
+      "p95_ms_c1_median_of_runs": 15.628399996785447,
+      "fail_or_fallback_rate": 0.0,
+      "n_requests": 20100,
+      "eligible": true
+    },
+    {
+      "system": "hybrid_E",
+      "val_ndcg10": 0.655283804859136,
+      "p95_ms_c1_median_of_runs": 30.72680000332184,
+      "fail_or_fallback_rate": 0.0,
+      "n_requests": 7726,
+      "eligible": true
+    },
+    {
+      "system": "rerank_E_d20",
+      "val_ndcg10": 0.6872610198390627,
+      "p95_ms_c1_median_of_runs": 2018.22979998542,
+      "fail_or_fallback_rate": 0.0,
+      "n_requests": 98,
+      "eligible": false
+    }
+  ],
+  "informational_not_served": {
+    "rerank_on_bm25_d20_val_ndcg10": 0.7033338599885787,
+    "rerank_E_d50_val_ndcg10": 0.6940672589949873
+  },
+  "selected": "bm25",
+  "auto_mode": "bm25",
+  "rationale": "fastest eligible system within 0.01 nDCG@10 of the best eligible (0.7084); chosen bm25",
+  "final_variants": [
+    "A_bm25",
+    "B_dense_base",
+    "C_hybrid_base",
+    "D0_dense_e1",
+    "D1_dense_e1",
+    "E_hybrid_D1e1",
+    "F_rerank20_on_E",
+    "F_rerank20_on_bm25",
+    "G_reranker_ft"
+  ],
+  "validation_only": true,
+  "sources": {
+    "eval_dev": "runs\\20261221-225220-eval-dev-3c1fff21542c",
+    "train_D0": "runs\\20261221-230110-train-D0-28c5003e67d7",
+    "train_D1": "runs\\20261221-232033-train-D1-8b6e9845b23a",
+    "rerank_E": "runs\\20261223-101300-rerank-dev-6dce87e291ff",
+    "rerank_bm25": "runs\\20261223-102558-rerank-dev-92c3ace4b572",
+    "loadtest": "runs\\20261223-135341-loadtest-run-879de97b6a36",
+    "include_G": "runs/20261223-104714-train-reranker-G-de7e08b02e19"
+  },
+  "retriever_selected": {
+    "D0": 1,
+    "D1": 1,
+    "D1_epochs_evaluated": [
+      1,
+      2
+    ],
+    "D1_note": "epoch 3 not run (process interrupted at step 98/147)"
+  },
+  "fingerprints": {
+    "data_manifest_sha256": "71fbb4d4641e00217c67fda11218aa5b53867b9e6acc717b90dc5eb795ac7af9",
+    "split_sha256": "29bddb55c5ffb01f816de218824ce03c7563e2f1a0ba58bc85b26901c57a5d98",
+    "index_E_manifest": {
+      "corpus_sha256": "4bf8193b772d1cb2a7a9d3f7ab5bd18911c2dd894a1fb0895e5a979b08ca8eed",
+      "model": "artifacts\\models\\D1-seed42\\epoch1",
+      "model_revision": "sha256:85a91ecb62bd04e1",
+      "doc_format": "title. text",
+      "pooling": "model-native",
+      "max_seq_length": 256,
+      "precision": "float32",
+      "normalized": true
+    },
+    "index_base_manifest": {
+      "corpus_sha256": "4bf8193b772d1cb2a7a9d3f7ab5bd18911c2dd894a1fb0895e5a979b08ca8eed",
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "doc_format": "title. text",
+      "pooling": "model-native",
+      "max_seq_length": 256,
+      "precision": "float32",
+      "normalized": true
+    },
+    "cross_encoder_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "environment": {
+      "git_revision": null,
+      "git_dirty": true,
+      "python": "3.12.10",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+      "power": {
+        "on_battery": false,
+        "battery_percent": 34
+      },
+      "device": "cpu",
+      "torch_threads": 6,
+      "packages": {
+        "torch": "2.16.0",
+        "sentence-transformers": "6.3.0",
+        "transformers": "5.27.1",
+        "numpy": "2.5.5",
+        "bm25s": "0.3.17",
+        "ir_measures": "0.4.3",
+        "ir_datasets": "0.6.3",
+        "fastapi": "0.168.4",
+        "onnxruntime": "1.32.0"
+      }
+    }
+  }
+}

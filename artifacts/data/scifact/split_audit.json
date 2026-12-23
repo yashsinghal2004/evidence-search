@@ -1,0 +1,11 @@
+{
+  "errors": [],
+  "notes": [],
+  "n_train": 688,
+  "n_val": 121,
+  "val_fraction_actual": 0.1496,
+  "val_positive_docs": 79,
+  "train_positive_docs": 486,
+  "near_duplicate_pairs": 0,
+  "corpus_shared_by_design": true
+}

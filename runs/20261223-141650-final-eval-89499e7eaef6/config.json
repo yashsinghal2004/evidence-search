@@ -1,0 +1,21 @@
+{
+  "split": "TEST (official, 300 queries)",
+  "variants": [
+    "A_bm25",
+    "B_dense_base",
+    "C_hybrid_base",
+    "D0_dense_e1",
+    "D1_dense_e1",
+    "E_hybrid_D1e1",
+    "F_rerank20_on_E",
+    "F_rerank20_on_bm25",
+    "G_reranker_ft"
+  ],
+  "n_judged_queries": 300,
+  "bootstrap": {
+    "resamples": 10000,
+    "seed": 42
+  },
+  "manifest_sha256": "dc42c60bf05342766afc78e8b9f467d57c3398681885ff23c2f0a4af43d14b38",
+  "already_inspected_override": false
+}

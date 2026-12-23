@@ -1,0 +1,16 @@
+{
+  "dataset": "beir/scifact (train + test queries; test qrels NOT exported)",
+  "ir_datasets_version": "0.6.3",
+  "python": "3.12.10",
+  "counts": {
+    "docs": 5183,
+    "train_queries": 809,
+    "test_queries": 300
+  },
+  "sha256": {
+    "corpus.jsonl": "2b37c383eaab6226df61fc52058396d91c2fb027f4c1bbd75aa15a2928316066",
+    "train_queries.jsonl": "6657dcabe0687e64c8e520f93704b76865a271244836463f4b5e071f784a6b8e",
+    "train_qrels.tsv": "24b7c1eb55a8705960d5391e3ece79be463931b96294d04bd656b814ac288d29",
+    "test_queries.jsonl": "b3a87da17d18cba4f99921c4a7feaa60837b2027290962b97fe746a829c5b0ef"
+  }
+}

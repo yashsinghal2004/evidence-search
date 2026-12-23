@@ -1,0 +1,8 @@
+{
+  "first_stage_file": "runs\\20261223-101300-rerank-dev-6dce87e291ff\\first_stage.json",
+  "depth": 20,
+  "n_queries": 121,
+  "threads": 6,
+  "cross_encoder": "cross-encoder/ms-marco-MiniLM-L6-v2",
+  "split": "validation"
+}

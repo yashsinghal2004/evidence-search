@@ -1,0 +1,44 @@
+{
+  "healthy_rerank": {
+    "n_total": 10,
+    "n_ok_no_fallback": 10,
+    "non_2xx": 0,
+    "timeouts_or_conn_errors": 0,
+    "fallbacks": 0,
+    "p50_ms": 1858.1239000195637,
+    "p95_ms": 3312.914800015278,
+    "p99_ms": 3312.914800015278,
+    "rps_ok": 0.5,
+    "small_sample_warning": true
+  },
+  "down_auto": {
+    "n_total": 327,
+    "n_ok_no_fallback": 0,
+    "non_2xx": 0,
+    "timeouts_or_conn_errors": 0,
+    "fallbacks": 327,
+    "p50_ms": null,
+    "p95_ms": null,
+    "p99_ms": null,
+    "rps_ok": 0.0,
+    "small_sample_warning": true
+  },
+  "down_explicit_rerank_statuses": [
+    503
+  ],
+  "recovered_rerank": {
+    "n_total": 12,
+    "n_ok_no_fallback": 12,
+    "non_2xx": 0,
+    "timeouts_or_conn_errors": 0,
+    "fallbacks": 0,
+    "p50_ms": 1832.6586000039242,
+    "p95_ms": 1974.8181000177283,
+    "p99_ms": 1974.8181000177283,
+    "rps_ok": 0.6,
+    "small_sample_warning": true
+  },
+  "metrics_fallbacks": [
+    "es_fallbacks_total{frm=\"rerank\",to=\"hybrid\"} 327"
+  ]
+}
