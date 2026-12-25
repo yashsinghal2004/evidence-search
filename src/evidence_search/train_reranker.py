@@ -18,8 +18,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from . import data, runs
+from . import data, resolve, runs
 from .corpus import load_qrels
+from .firststage import file_hash
 from .metrics import evaluate
 from .pipeline import dev_data, load_searcher
 from .rerank import CrossEncoder, rerank_ids
@@ -48,24 +49,77 @@ def build_pairs(searcher, queries, qrels, seed: int):
     return pairs, stats
 
 
+def preflight(a) -> tuple[dict, list[str]]:
+    """Resolve every input path and report what is missing, without loading any model."""
+    from .firststage import CandidateError, resolve_first_stage, validate_first_stage
+
+    report: dict = {}
+    missing: list[str] = []
+
+    def need(label: str, path: Path | str, ok: bool | None = None):
+        ok = Path(path).exists() if ok is None else ok
+        report[label] = {"path": str(path), "ok": ok}
+        if not ok:
+            missing.append(f"{label}: {path}")
+
+    d = data.DATA_DIR
+    for f in ("corpus.jsonl", "train_queries.jsonl", "train_qrels.tsv", "split.json"):
+        need(f"data/{f}", d / f)
+    need("negative-mining index (training negatives)", Path(a.index_dir) / "manifest.json")
+    need("base cross-encoder", Path("models") / "ms-marco-MiniLM-L6-v2" / "model.safetensors")
+    try:
+        mdir, idir = resolve.retriever_paths(a.retriever, resolve.load_manifest())
+        need(f"retriever {a.retriever} index (validation candidates)", idir / "manifest.json")
+        fs = resolve_first_stage(a.first_stage, "hybrid")
+        report["first-stage candidates"] = {"path": str(fs)}
+        validate_first_stage(fs, retriever="hybrid", expect_index=str(idir))
+        report["first-stage candidates"]["ok"] = True
+        a.first_stage_path = fs
+    except (CandidateError, FileNotFoundError, KeyError) as exc:
+        report["first-stage candidates"] = {"ok": False, "error": str(exc)}
+        missing.append(f"first-stage candidates: {exc}")
+    out = Path(a.out) if a.out else None
+    if out is not None and out.exists():
+        missing.append(f"output checkpoint already exists (never overwritten): {out}")
+    return report, missing
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument(
-        "--first-stage", required=True, help="first_stage.json from the F rerank-dev run"
+        "--first-stage",
+        default=None,
+        help="first_stage.json (or its run dir) of the hybrid first stage used for validation; "
+        "default: the run pinned in the selection manifest",
+    )
+    p.add_argument(
+        "--retriever", default="D1", help="trained retriever whose index made the candidates"
     )
     p.add_argument("--depth", type=int, default=20, help="rerank depth chosen for F")
-    p.add_argument("--index-dir", default="artifacts/index/minilm-base")
+    p.add_argument(
+        "--index-dir",
+        default="artifacts/index/minilm-base",
+        help="index of the retriever that MINES TRAINING NEGATIVES (base MiniLM hybrid by default)",
+    )
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--max-pairs", type=int, default=0, help="debug cap (0 = all)")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--threads", type=int, default=6)
+    p.add_argument("--run-id", default=None, help="explicit run directory name")
+    p.add_argument("--out", default=None, help="checkpoint dir (default: unique, per run)")
+    p.add_argument("--preflight", "--dry-run", action="store_true", dest="preflight")
     a = p.parse_args(argv)
-    if not a.first_stage:
-        a.first_stage = str(
-            runs.find_run("rerank-dev", lambda c: c["first_stage"] == "hybrid") / "first_stage.json"
-        )
+    report, missing = preflight(a)
+    print(json.dumps(report, indent=2))
+    if missing:
+        print("PREFLIGHT FAILED:\n  " + "\n  ".join(missing))
+        return 2
+    print("preflight OK")
+    if a.preflight:
+        return 0
+    a.first_stage = str(a.first_stage_path)
     torch.manual_seed(a.seed)
     torch.set_num_threads(a.threads)
     d = data.DATA_DIR
@@ -88,11 +142,28 @@ def main(argv: list[str] | None = None) -> int:
         "loss": "BCEWithLogits(single logit)",
         "depth": a.depth,
         "first_stage_file": a.first_stage,
+        "first_stage_sha256": file_hash(Path(a.first_stage)),
+        "negative_miner": {
+            "what": "BM25 + encoder RRF (hybrid), top 30, TRAIN queries only",
+            "index_dir": a.index_dir,
+            "note": "not the validation first stage",
+        },
+        "validation_candidates": {
+            "what": "hybrid first stage from the first-stage file",
+            "retriever": a.retriever,
+            "file": a.first_stage,
+        },
         "max_length": ce.max_length,
         "base_model": "cross-encoder/ms-marco-MiniLM-L6-v2",
         "base_revision": ce.revision,
     }
-    rd = runs.new_run_dir("train-reranker-G", cfg)
+    rd = runs.new_run_dir("train-reranker-G", cfg, run_id=a.run_id)
+    ckpt = Path(a.out) if a.out else Path("artifacts/models") / f"reranker-{rd.name}"
+    if ckpt.exists():
+        raise FileExistsError(f"refusing to overwrite checkpoint {ckpt}")
+    cfg["checkpoint"] = str(ckpt)
+    runs.write_json(rd / "config.json", cfg)
+    print(f"checkpoint will be written to {ckpt}")
     docs = searcher.docs
     before = {k: v.clone() for k, v in ce.model.state_dict().items()}
     opt = torch.optim.AdamW(ce.model.parameters(), lr=a.lr, weight_decay=0.01)
@@ -129,7 +200,6 @@ def main(argv: list[str] | None = None) -> int:
     train_s = time.perf_counter() - t0
     ce.model.eval()
     changed = sum(not torch.equal(before[k], v) for k, v in ce.model.state_dict().items())
-    ckpt = Path("artifacts/models/reranker-G")
     ce.model.save_pretrained(ckpt)
     ce.tokenizer.save_pretrained(ckpt)
 

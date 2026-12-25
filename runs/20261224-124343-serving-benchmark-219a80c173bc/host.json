@@ -1,0 +1,14 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "cpu_logical": 12,
+  "cpu_physical": 6,
+  "ram_gb": 15.7,
+  "ram_available_gb_at_start": 3.1,
+  "power": {
+    "on_battery": false,
+    "percent": 61
+  },
+  "load_generator": "same host, same machine as the server (inflates tails slightly)",
+  "power_plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)"
+}

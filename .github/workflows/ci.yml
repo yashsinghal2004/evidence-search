@@ -1,23 +1,89 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      real_model:
+        description: "Run the real-model integration job (needs a self-hosted runner with prepared artifacts)"
+        type: boolean
+        default: false
+
 jobs:
   fast:
+    name: lint, unit tests, offline smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e ".[dev]"
+      - run: pip install -c requirements/constraints-light.txt -e ".[dev]"
       - run: ruff check . && ruff format --check .
-      - run: pytest -q -m "not realmodel" --ignore=tests/test_realmodel.py
+      # Real-weight tests SKIP here (artifacts are not in git); -rs prints every skip reason.
+      - run: pytest -q -rs
       - run: python -m evidence_search.smoke
-  container:
+
+  wheel:
+    name: wheel contents + run from outside the source tree
     runs-on: ubuntu-latest
     needs: fast
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t evidence-search:ci .
-      - run: docker run -d -p 8000:8000 --name es evidence-search:ci && sleep 5 && curl -f localhost:8000/health/ready
-  # Heavier integration (real models, SciFact validation regression) is run manually:
-  #   python tasks.py index && python tasks.py eval-dev  (needs ~1 GB model downloads)
-  # Official test scoring is NEVER run in CI.
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install build && python -m build --wheel
+      - name: inspect wheel
+        run: |
+          python -m zipfile -l dist/*.whl | tee wheel.txt
+          for f in static/index.html static/examples.json static/examples_fixture.json fixtures/tiny/corpus.jsonl fixtures/tiny/PROFILE.json; do
+            grep -q "evidence_search/$f" wheel.txt || { echo "missing $f"; exit 1; }
+          done
+      - name: install in a clean venv and run the HTTP checks from an empty directory
+        run: |
+          python -m venv /tmp/wheelenv
+          /tmp/wheelenv/bin/pip install -c requirements/constraints-light.txt dist/*.whl
+          mkdir /tmp/empty && cd /tmp/empty
+          /tmp/wheelenv/bin/python -m evidence_search.selfcheck --spawn
+
+  docker-lite:
+    name: docker lite image
+    runs-on: ubuntu-latest
+    needs: fast
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -c requirements/constraints-light.txt -e .
+      - run: docker build --target lite -t evidence-search:lite .
+      - name: run and check over HTTP (fixture flag, report link, examples, search, metrics)
+        run: |
+          docker run -d -p 8000:8000 --name es evidence-search:lite
+          for i in $(seq 1 30); do curl -sf localhost:8000/health/live && break; sleep 1; done
+          python -m evidence_search.selfcheck --url http://127.0.0.1:8000 --expect-report yes
+          docker exec es id -u | grep -qx 10001   # non-root
+      - if: always()
+        run: docker logs es | tail -20
+
+  docker-ml-build:
+    name: docker ml image builds (no neural inference is claimed by a green build)
+    runs-on: ubuntu-latest
+    needs: fast
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target ml -t evidence-search:ml .
+      - run: docker run --rm evidence-search:ml python -c "import torch, sentence_transformers; print(torch.__version__)"
+
+  real-model:
+    name: real-model integration (manual, self-hosted, explicit artifact preflight)
+    if: github.event_name == 'workflow_dispatch' && inputs.real_model
+    runs-on: [self-hosted, evidence-search-artifacts]
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -c requirements/constraints-ml.txt -e ".[dev,ml,bench]"
+      - name: preflight - every artifact must exist and verify, otherwise fail
+        run: |
+          python tasks.py verify-models
+          python tasks.py doctor --strict
+      - name: real weights, parity, G provenance (missing artifacts FAIL here, never skip)
+        run: REQUIRE_REAL_ARTIFACTS=1 HF_HUB_OFFLINE=1 pytest -q -rs tests/test_variants_real.py
+      # Official test-set scoring is NEVER run in CI.

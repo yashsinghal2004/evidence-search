@@ -29,10 +29,16 @@ class Searcher:
     """bm25 always; dense / hybrid when a DenseIndex + Encoder are supplied."""
 
     def __init__(
-        self, docs: list[Document], dense=None, encoder=None, reranker=None, rerank_depth: int = 20
+        self,
+        docs: list[Document],
+        dense=None,
+        encoder=None,
+        reranker=None,
+        rerank_depth: int = 20,
+        bm25: BM25Index | None = None,
     ):
         self.docs = {d.id: d for d in docs}
-        self.bm25 = BM25Index(docs)
+        self.bm25 = bm25 or BM25Index(docs)  # callers may share one index across variants
         self.dense, self.encoder = dense, encoder
         self.reranker, self.rerank_depth = reranker, rerank_depth
         self.reranker_enabled = True  # runtime switch used by failure drills
