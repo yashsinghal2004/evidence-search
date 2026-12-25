@@ -2,11 +2,13 @@
 
 Operational behaviour (all bounded and visible):
   * at most MAX_CONCURRENCY searches run at once; at most MAX_QUEUE wait; beyond that -> 429.
-  * each search has a TIMEOUT_S budget -> 504; the worker slot is only freed when its thread ends,
-    so timeouts cannot pile up unbounded inference work.
+  * TIMEOUT_S bounds queue wait plus execution for the whole request (504). A worker owns its slot
+    until its thread really ends, so timeouts and disconnects cannot pile up inference work.
   * `auto` uses the frozen selection manifest (else BM25, marked provisional). If its chosen
-    pipeline fails, it degrades to a simpler pipeline and says so (fallback_reason). An explicitly
-    requested unavailable mode fails with 503 instead.
+    variant is unavailable or its worker fails, it degrades along the variant's fallback chain and
+    says so (fallback_reason); each fallback attempt is admitted like a new request and shares the
+    original deadline. An explicitly requested mode/variant that is unavailable fails with 503 and
+    is never replaced by another model.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import json
 import os
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psutil
@@ -23,19 +26,21 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from .corpus import load_corpus
+from .admission import Admission, Overloaded
+from .loader import FIXTURE_PACKAGE_DIR, load_registry
 from .metrics_registry import Metrics
-from .service import ModeUnavailable, Searcher
+from .service import ModeUnavailable
 from .types import MAX_QUERY_CHARS, MAX_TOP_K, MIN_TOP_K, InvalidRequest
+from .variants import VariantRegistry
 
-FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "tiny"
+FIXTURE_DIR = FIXTURE_PACKAGE_DIR
 STATIC_DIR = Path(__file__).parent / "static"
-FALLBACK_CHAIN = {"rerank": ["hybrid", "bm25"], "hybrid": ["bm25"], "dense": ["bm25"], "bm25": []}
 
 
 class SearchRequest(BaseModel):
     query: str = Field(max_length=MAX_QUERY_CHARS, examples=["effects of sleep on memory"])
     mode: str = Field(default="auto", pattern="^(bm25|dense|hybrid|rerank|auto)$")
+    variant: str | None = Field(default=None, max_length=16, pattern="^[A-Za-z0-9_]+$")
     top_k: int = Field(default=5, ge=MIN_TOP_K, le=MAX_TOP_K)
     client: str = Field(default="api", pattern="^(api|ui_compare|bench)$")
 
@@ -53,6 +58,9 @@ class SearchResponse(BaseModel):
     request_id: str
     pipeline: str
     requested_mode: str
+    requested_variant: str
+    actual_variant: str
+    checkpoint_fingerprint: str
     data_version: str
     model_version: str
     provisional: bool
@@ -73,41 +81,21 @@ def _env_int(name: str, default: int) -> int:
     return int(os.environ.get(name, default))
 
 
-def load_searcher_from_env(corpus_path: Path) -> tuple[Searcher, str]:
-    docs = load_corpus(corpus_path)
-    dense = encoder = reranker = None
-    model_version = "bm25-only"
-    index_dir = os.environ.get("EVIDENCE_INDEX")
-    if index_dir:  # refuse stale/mismatched indexes at startup
-        from .dense import DenseIndex, Encoder, make_spec
-
-        encoder = Encoder(
-            os.environ.get("EVIDENCE_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-        )
-        dense = DenseIndex.load(Path(index_dir), make_spec(docs, encoder))
-        model_version = f"dense:{encoder.revision[:12]}"
-    if os.environ.get("EVIDENCE_RERANKER") == "1":
-        from .rerank import CrossEncoder
-
-        reranker = CrossEncoder()
-        model_version += f"+ce:{reranker.revision[:8]}"
-    depth = _env_int("EVIDENCE_RERANK_DEPTH", 20)
-    return Searcher(docs, dense, encoder, reranker, depth), model_version
+def _find_report() -> Path | None:
+    for cand in (os.environ.get("EVIDENCE_REPORT"), "docs/report.md"):
+        if cand and Path(cand).is_file():
+            return Path(cand)
+    return None
 
 
 def create_app(
-    corpus_path: str | os.PathLike | None = None, data_version: str | None = None
+    corpus_path: str | os.PathLike | None = None,
+    data_version: str | None = None,
+    registry: VariantRegistry | None = None,
 ) -> FastAPI:
-    corpus_path = Path(
-        corpus_path or os.environ.get("EVIDENCE_CORPUS") or FIXTURE_DIR / "corpus.jsonl"
-    )
-    is_fixture = corpus_path.resolve().parent == FIXTURE_DIR.resolve()
-    data_version = (
-        data_version
-        or os.environ.get("EVIDENCE_DATA_VERSION")
-        or ("offline-fixture-tiny" if is_fixture else corpus_path.parent.name)
-    )
-    searcher, model_version = load_searcher_from_env(corpus_path)
+    registry = registry or load_registry(corpus_path, data_version)
+    is_fixture = registry.is_fixture
+    data_version, model_version = registry.data_version, registry.model_version
 
     selection = {"auto_mode": "bm25", "validated": False}
     sel_path = Path(os.environ.get("EVIDENCE_SELECTION", "artifacts/serving/selection.json"))
@@ -121,11 +109,20 @@ def create_app(
     fb_dir = Path(os.environ.get("EVIDENCE_FEEDBACK_DIR", "feedback"))
     admin = os.environ.get("EVIDENCE_ENABLE_ADMIN") == "1"
     metrics = Metrics()
-    sem = asyncio.Semaphore(max_conc)
-    state = {"waiting": 0, "inflight": 0}
-    app = FastAPI(title="Evidence Search", version="0.2.0")
+    adm = Admission(max_conc, max_queue)
+    faults: dict = {"worker_error": set()}  # only ever mutated by the admin endpoint below
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        adm.shutdown()
+
+    app = FastAPI(title="Evidence Search", version="0.3.0", lifespan=lifespan)
     proc = psutil.Process()
-    app.state.searcher = searcher
+    app.state.registry = registry
+    app.state.admission = adm
+    first = registry.resolve("A") or next(iter(registry.variants.values()))
+    app.state.searcher = first.searcher  # kept for tests and tools that poke the main searcher
 
     @app.get("/health/live")
     def live() -> dict:
@@ -133,12 +130,13 @@ def create_app(
 
     @app.get("/health/ready")
     def ready():
-        modes = sorted(searcher.available_modes)
-        ok = "bm25" in modes
+        modes = sorted(registry.available_modes())
+        ok = bool(modes)  # any configured variant can serve (a subset such as E alone is valid)
         return JSONResponse(
             {
                 "status": "ready" if ok else "not_ready",
                 "modes": modes,
+                "variants": [v.name for v in registry.variants.values() if v.available],
                 "data_version": data_version,
                 "model_version": model_version,
                 "fixture_demo": is_fixture,
@@ -146,10 +144,27 @@ def create_app(
             status_code=200 if ok else 503,
         )
 
+    @app.get("/v1/variants")
+    def variants_meta():
+        auto_target = registry.resolve(selection.get("auto_mode", "bm25"))
+        return {
+            "profile": registry.profile,
+            "fixture_demo": is_fixture,
+            "data_version": data_version,
+            "model_version": model_version,
+            "auto": {
+                "variant": auto_target.name if auto_target else None,
+                "validated": bool(selection.get("validated", False)),
+            },
+            "variants": registry.describe(),
+            "limits": {"max_concurrency": max_conc, "max_queue": max_queue, "timeout_s": timeout_s},
+        }
+
     @app.get("/metrics", response_class=PlainTextResponse)
     def prom() -> str:
-        metrics.set("es_queue_depth", state["waiting"])
-        metrics.set("es_inflight", state["inflight"])
+        metrics.set("es_queue_depth", adm.waiting)
+        metrics.set("es_inflight", adm.inflight)
+        metrics.set("es_inflight_peak", adm.peak_inflight)
         metrics.set("es_process_rss_bytes", proc.memory_info().rss)
         metrics.set(f'es_model_info{{version="{model_version}"}}', 1)
         return metrics.render()
@@ -160,89 +175,114 @@ def create_app(
 
     @app.get("/report", response_class=PlainTextResponse)
     def report():
-        rp = Path("docs/report.md")
-        if not rp.exists():
-            raise HTTPException(404, detail={"error": "report_not_generated"})
+        rp = _find_report()
+        if rp is None:
+            raise HTTPException(404, detail={"error": "report_not_available"})
         return rp.read_text(encoding="utf-8")
 
     @app.get("/v1/examples")
     def examples():
-        p = STATIC_DIR / "examples.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"examples": []}
+        p = STATIC_DIR / ("examples_fixture.json" if is_fixture else "examples.json")
+        data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"examples": []}
+        return {**data, "profile": registry.profile}
 
-    def _resolve(requested: str) -> tuple[str, bool]:
-        if requested == "auto":
-            return selection.get("auto_mode", "bm25"), not selection.get("validated", False)
-        return requested, False
-
-    async def _run(req: SearchRequest, mode: str):
-        loop = asyncio.get_running_loop()
-        fut = loop.run_in_executor(None, lambda: searcher.search(req.query, req.top_k, mode=mode))
-        fut.add_done_callback(
-            lambda _f: (sem.release(), state.__setitem__("inflight", state["inflight"] - 1))
-        )
-        return await asyncio.wait_for(asyncio.shield(fut), timeout_s)
+    def work(variant, req: SearchRequest):
+        if variant.name in faults["worker_error"]:  # isolated local drill / tests only
+            raise RuntimeError("injected worker fault")
+        return variant.searcher.search(req.query, req.top_k, mode=variant.mode)
 
     @app.post("/v1/search", response_model=SearchResponse)
     async def search(req: SearchRequest) -> SearchResponse:
         t_req = time.perf_counter()
+        deadline = t_req + timeout_s
         request_id = uuid.uuid4().hex
-        chosen, provisional = _resolve(req.mode)
-        explicit = req.mode != "auto"
 
         def fail(status: int, error: str, **extra):
             metrics.inc("es_requests_total", mode=req.mode, status=str(status), client=req.client)
             raise HTTPException(status, detail={"error": error, "request_id": request_id, **extra})
 
-        if state["inflight"] >= max_conc and state["waiting"] >= max_queue:
-            fail(429, "overloaded", retry_after_s=1)
-        state["waiting"] += 1
-        await sem.acquire()
-        state["waiting"] -= 1
-        state["inflight"] += 1
-        attempt = [chosen, *([] if explicit else FALLBACK_CHAIN.get(chosen, []))]
-        fallback_reason, out, used = None, None, None
-        for i, mode in enumerate(attempt):
-            if mode not in searcher.available_modes:
-                reason = f"{mode} unavailable"
+        if req.variant and req.mode != "auto":
+            fail(422, "invalid_request", message="give either mode or variant, not both")
+        explicit = req.variant is not None or req.mode != "auto"
+        requested = req.variant or req.mode
+        provisional = False
+        if req.variant:
+            head = registry.variants.get(req.variant)
+            if head is None:
+                fail(422, "unknown_variant", variant=req.variant, allowed=registry.names())
+        elif req.mode == "auto":
+            head = registry.resolve(selection.get("auto_mode", "bm25"))
+            provisional = not selection.get("validated", False)
+        else:
+            head = registry.resolve(req.mode)
+            if head is None:
+                fail(503, "mode_unavailable", mode=req.mode, reason=f"{req.mode} not configured")
+        attempt = [head.name]
+        if not explicit:
+            attempt += [n for n in head.fallback if n in registry.variants]
+        reasons: list[str] = []
+        out, used, queue_ms = None, None, 0.0
+        for i, name in enumerate(attempt):
+            v = registry.variants[name]
+            reason = None
+            if not v.available:
+                reason = f"{name} unavailable"
             else:
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    fail(504, "timeout", mode=v.mode, stage="before_admission")
+                t_q = time.perf_counter()
                 try:
-                    out = await _run(req, mode)  # releases the slot itself when its thread ends
-                    used = mode
+                    await adm.acquire(remaining)
+                except Overloaded:
+                    fail(429, "overloaded", retry_after_s=1)
+                except asyncio.TimeoutError:
+                    fail(504, "timeout", mode=v.mode, stage="queue")
+                queue_ms += (time.perf_counter() - t_q) * 1000
+                submitted = False
+                try:  # no await between acquire and submit: the permit cannot leak
+                    fut = adm.submit(lambda v=v: work(v, req))
+                    submitted = True
+                finally:
+                    if not submitted:
+                        adm.release()
+                try:
+                    out = await asyncio.wait_for(
+                        asyncio.shield(fut), max(0.001, deadline - time.perf_counter())
+                    )
+                    used = v
                     break
                 except asyncio.TimeoutError:
-                    fail(504, "timeout", mode=mode)  # slot freed by the worker callback
+                    fail(504, "timeout", mode=v.mode, stage="execution")
                 except InvalidRequest as exc:
                     fail(422, "invalid_request", message=str(exc))
                 except ModeUnavailable:
-                    reason = f"{mode} unavailable"
-                except Exception as exc:  # model failure -> visible degradation for auto
-                    reason = f"{mode} failed: {type(exc).__name__}"
+                    reason = f"{name} unavailable"
+                except Exception as exc:  # worker failure -> visible degradation (auto only)
+                    metrics.inc("es_worker_errors_total", variant=name)
+                    reason = f"{name} failed: {type(exc).__name__}"
             if explicit or i == len(attempt) - 1:
-                sem.release()
-                state["inflight"] -= 1
-                fail(503, "mode_unavailable", mode=mode, reason=reason)
-            fallback_reason = reason
-            metrics.inc("es_fallbacks_total", frm=mode, to=attempt[i + 1])
-            # the failed attempt may have held no thread; re-acquire a slot for the next attempt
-            sem.release()
-            state["inflight"] -= 1
-            await sem.acquire()
-            state["inflight"] += 1
+                fail(503, "mode_unavailable", mode=v.mode, variant=name, reason=reason)
+            reasons.append(reason)
+            metrics.inc("es_fallbacks_total", frm=name, to=attempt[i + 1])
         total = (time.perf_counter() - t_req) * 1000
         metrics.inc("es_requests_total", mode=req.mode, status="200", client=req.client)
-        metrics.observe("es_request_ms", total, mode=used, client=req.client)
+        metrics.inc("es_variant_requests_total", variant=used.name, status="200")
+        metrics.observe("es_request_ms", total, mode=used.mode, client=req.client)
         for stage, ms in out.timings_ms.items():
-            metrics.observe("es_stage_ms", ms, mode=used, stage=stage)
+            metrics.observe("es_stage_ms", ms, mode=used.mode, stage=stage)
         return SearchResponse(
             request_id=request_id,
-            pipeline=used,
+            pipeline=used.mode,
             requested_mode=req.mode,
+            requested_variant=requested if explicit else "auto",
+            actual_variant=used.name,
+            checkpoint_fingerprint=used.short_fingerprint,
             data_version=data_version,
             model_version=model_version,
-            provisional=provisional and req.mode == "auto",
-            fallback_reason=fallback_reason,
-            timings_ms={**out.timings_ms, "total": total},
+            provisional=provisional and req.mode == "auto" and not req.variant,
+            fallback_reason="; ".join(reasons) or None,
+            timings_ms={**out.timings_ms, "queue_wait": queue_ms, "total": total},
             results=[
                 ResultModel(
                     id=r.doc_id,
@@ -260,21 +300,26 @@ def create_app(
     def feedback(fb: FeedbackRequest):
         if not fb.consent:
             raise HTTPException(400, detail={"error": "consent_required"})
-        fb_dir.mkdir(parents=True, exist_ok=True)
-        with open(fb_dir / "feedback.jsonl", "a", encoding="utf-8") as fh:
-            fh.write(
-                json.dumps(
-                    {
-                        "ts": time.time(),
-                        "request_id": fb.request_id,
-                        "doc_id": fb.doc_id,
-                        "rank": fb.rank,
-                        "label": fb.label,
-                        "model_version": model_version,
-                    }
+        try:
+            fb_dir.mkdir(parents=True, exist_ok=True)
+            with open(fb_dir / "feedback.jsonl", "a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": time.time(),
+                            "request_id": fb.request_id,
+                            "doc_id": fb.doc_id,
+                            "rank": fb.rank,
+                            "label": fb.label,
+                            "model_version": model_version,
+                        }
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
+        except OSError as exc:  # never claim "recorded" when nothing was written
+            raise HTTPException(
+                503, detail={"error": "feedback_not_stored", "reason": type(exc).__name__}
+            ) from exc
         metrics.inc("es_feedback_total", label=fb.label)
         return {"status": "recorded"}
 
@@ -282,7 +327,15 @@ def create_app(
 
         @app.post("/admin/fault")
         def fault(body: dict):
-            searcher.reranker_enabled = body.get("reranker") != "down"
-            return {"reranker_enabled": searcher.reranker_enabled}
+            """Local drills and tests only (needs EVIDENCE_ENABLE_ADMIN=1; off by default)."""
+            if "reranker" in body:
+                for s in registry.all_searchers():
+                    s.reranker_enabled = body["reranker"] != "down"
+            if "worker_error" in body:
+                faults["worker_error"] = {n for n in body["worker_error"] if n in registry.variants}
+            return {
+                "reranker_enabled": all(s.reranker_enabled for s in registry.all_searchers()),
+                "worker_error": sorted(faults["worker_error"]),
+            }
 
     return app

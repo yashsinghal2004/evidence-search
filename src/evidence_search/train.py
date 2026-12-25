@@ -190,6 +190,19 @@ def evaluate_checkpoint(ckpt: Path, name: str, docs_list, queries, qrels, bm25_s
     }
 
 
+def artifact_clashes(
+    exp: str,
+    epochs: int,
+    models_root: Path = Path("artifacts/models"),
+    index_root: Path = Path("artifacts/index"),
+) -> list[str]:
+    """Checkpoint/index paths of this experiment that already exist (they are never overwritten)."""
+    paths = []
+    for e in range(1, epochs + 1):
+        paths += [models_root / exp / f"epoch{e}", index_root / f"{exp}-e{e}"]
+    return [str(p) for p in paths if p.exists()]
+
+
 def run_experiment(name: str, with_neg: bool, a) -> int:
     set_seed(a.seed)
     torch.set_num_threads(a.threads)
@@ -215,7 +228,18 @@ def run_experiment(name: str, with_neg: bool, a) -> int:
         "precision": "fp32",
         "pairs_file": str(PAIRS_PATH),
     }
-    rd = runs.new_run_dir(f"train-{name}", cfg)
+    tag = f"-{a.tag}" if a.tag else ""
+    exp = f"{name}-seed{a.seed}{tag}"
+    cfg["artifact_prefix"] = exp
+    # never overwrite earlier checkpoints or indexes: fail before any training starts
+    clashes = artifact_clashes(exp, a.epochs)
+    if clashes:
+        raise FileExistsError(
+            f"refusing to overwrite existing artifacts {clashes}; pass --tag <new-name> "
+            "to write a separate set"
+        )
+    rd = runs.new_run_dir(f"train-{name}", cfg, run_id=a.run_id)
+    runs.write_json(rd / "status.json", {"state": "running", "epochs_done": 0, "epochs": a.epochs})
     enc = Encoder()
     model = enc.model
     base_weights = {k: v.clone() for k, v in model.state_dict().items()}
@@ -223,14 +247,12 @@ def run_experiment(name: str, with_neg: bool, a) -> int:
     epoch_metrics: list[dict] = []
 
     def on_epoch_end(epoch, curve):
-        ckpt = Path("artifacts/models") / f"{name}-seed{a.seed}" / f"epoch{epoch}"
+        ckpt = Path("artifacts/models") / exp / f"epoch{epoch}"
         ckpt.parent.mkdir(parents=True, exist_ok=True)
         model.save(str(ckpt))
         model.eval()
         with torch.no_grad():
-            m = evaluate_checkpoint(
-                ckpt, f"{name}-seed{a.seed}-e{epoch}", docs_list, queries, qrels, bm25_s
-            )
+            m = evaluate_checkpoint(ckpt, f"{exp}-e{epoch}", docs_list, queries, qrels, bm25_s)
         m.update(epoch=epoch, checkpoint=str(ckpt))
         epoch_metrics.append(m)
         print(
@@ -240,20 +262,35 @@ def run_experiment(name: str, with_neg: bool, a) -> int:
         )
         runs.write_json(rd / "epoch_metrics.json", epoch_metrics)
         runs.write_json(rd / "train_curve.json", curve)
+        runs.write_json(
+            rd / "status.json", {"state": "running", "epochs_done": epoch, "epochs": a.epochs}
+        )
         model.train()
 
-    curve = train(
-        model,
-        examples,
-        with_neg=with_neg,
-        epochs=a.epochs,
-        batch_size=a.batch_size,
-        lr=a.lr,
-        warmup_ratio=0.1,
-        seed=a.seed,
-        docs=docs,
-        on_epoch_end=on_epoch_end,
-    )
+    try:
+        curve = train(
+            model,
+            examples,
+            with_neg=with_neg,
+            epochs=a.epochs,
+            batch_size=a.batch_size,
+            lr=a.lr,
+            warmup_ratio=0.1,
+            seed=a.seed,
+            docs=docs,
+            on_epoch_end=on_epoch_end,
+        )
+    except BaseException as exc:  # keep partial results; record why the run stopped
+        runs.write_json(
+            rd / "status.json",
+            {
+                "state": "interrupted",
+                "epochs_done": len(epoch_metrics),
+                "epochs": a.epochs,
+                "reason": type(exc).__name__,
+            },
+        )
+        raise
     changed = sum(not torch.equal(base_weights[k], v) for k, v in model.state_dict().items())
     best = max(epoch_metrics, key=lambda m: m["dense"]["nDCG@10"])
     summary = {
@@ -266,6 +303,10 @@ def run_experiment(name: str, with_neg: bool, a) -> int:
         "train_seconds_incl_eval": None,
     }
     runs.write_json(rd / "summary.json", summary)
+    runs.write_json(
+        rd / "status.json",
+        {"state": "completed", "epochs_done": len(epoch_metrics), "epochs": a.epochs},
+    )
     runs.write_json(rd / "train_curve.json", curve)
     print(json.dumps(summary, indent=1))
     print("run dir:", rd)
@@ -335,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--lr", type=float, default=2e-5)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--threads", type=int, default=6)
+    p.add_argument("--tag", default="", help="suffix for artifact dirs; avoids overwriting")
+    p.add_argument("--run-id", default=None, help="explicit run directory name")
     a = p.parse_args(argv)
     if a.cmd == "smoke":
         return smoke(a)

@@ -39,11 +39,21 @@ class Metrics:
         return "{" + ",".join(parts) + "}" if parts else ""
 
     def render(self) -> str:
-        lines = []
+        """Prometheus text exposition (with # TYPE lines so strict parsers classify each family)."""
+        lines: list[str] = []
+        typed: set[str] = set()
+
+        def declare(name: str, kind: str) -> None:
+            if name not in typed:
+                typed.add(name)
+                lines.append(f"# TYPE {name} {kind}")
+
         with self.lock:
             for (name, labels), v in sorted(self.counters.items()):
+                declare(name, "counter")
                 lines.append(f"{name}{self._lbl(labels)} {v:g}")
             for (name, labels), h in sorted(self.hist.items()):
+                declare(name, "histogram")
                 for i, b in enumerate(BUCKETS):
                     le = f'le="{b}"'
                     lines.append(f"{name}_bucket{self._lbl(labels, le)} {h[i]:g}")
@@ -52,5 +62,6 @@ class Metrics:
                 lines.append(f"{name}_sum{self._lbl(labels)} {h[-2]:g}")
                 lines.append(f"{name}_count{self._lbl(labels)} {h[-1]:g}")
             for name, v in sorted(self.gauges.items()):
+                declare(name.split("{")[0], "gauge")
                 lines.append(f"{name} {v:g}")
         return "\n".join(lines) + "\n"

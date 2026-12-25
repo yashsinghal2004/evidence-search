@@ -25,12 +25,19 @@ OUT = Path("artifacts/onnx")
 BACKENDS = ("torch_fp32", "onnx_fp32", "onnx_int8")
 
 
-def export(ce: CrossEncoder) -> dict:
+def export(ce: CrossEncoder, out: Path = OUT) -> dict:
     import torch
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    fp32, int8 = OUT / "model_fp32.onnx", OUT / "model_int8.onnx"
+    out.mkdir(parents=True, exist_ok=True)
+    fp32, int8 = out / "model_fp32.onnx", out / "model_int8.onnx"
+    if fp32.exists() or int8.exists():
+        print(f"ONNX files already exist in {out}; not overwriting (remove them to re-export)")
+        return {
+            "fp32_bytes": fp32.stat().st_size,
+            "int8_bytes": int8.stat().st_size,
+            "reused": True,
+        }
     enc = ce.tokenizer(["a query"], ["a document about things"], return_tensors="pt", padding=True)
     names = ["input_ids", "attention_mask", "token_type_ids"]
     inputs = tuple(enc[n] for n in names)
@@ -90,17 +97,21 @@ def run_backend(
     n_queries: int,
     threads: int,
     out_npy: Path,
+    model_dir: Path | None = None,
+    onnx_dir: Path = OUT,
 ) -> dict:
     import torch
 
     torch.set_num_threads(threads)
     proc = psutil.Process()
-    ce = CrossEncoder()
+    ce = CrossEncoder(model_dir)
     model = (
         ce
         if backend == "torch_fp32"
         else OnnxCrossEncoder(
-            OUT / ("model_fp32.onnx" if backend == "onnx_fp32" else "model_int8.onnx"), ce, threads
+            onnx_dir / ("model_fp32.onnx" if backend == "onnx_fp32" else "model_int8.onnx"),
+            ce,
+            threads,
         )
     )
     qids = sorted(first_stage)[:n_queries]
@@ -138,7 +149,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--threads", type=int, default=6)
     p.add_argument("--backend")
     p.add_argument("--out")
+    p.add_argument("--model", default=None, help="cross-encoder dir (default: pretrained)")
+    p.add_argument("--onnx-dir", default=str(OUT), help="where ONNX files are written/read")
+    p.add_argument("--tag", default=None, help="name for a NEW run kind (onnx-compare-<tag>)")
     a = p.parse_args(argv)
+    model_dir = Path(a.model) if a.model else None
+    onnx_dir = Path(a.onnx_dir)
     if not a.first_stage and a.cmd != "export":
         a.first_stage = str(
             runs.find_run("rerank-dev", lambda c: c["first_stage"] == "hybrid") / "first_stage.json"
@@ -149,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     from .pipeline import dev_data
 
     if a.cmd == "export":
-        info = export(CrossEncoder())
+        info = export(CrossEncoder(model_dir), onnx_dir)
         print(json.dumps(info))
         return 0
     docs = {d.id: d for d in load_corpus(data.DATA_DIR / "corpus.jsonl")}
@@ -158,7 +174,16 @@ def main(argv: list[str] | None = None) -> int:
     first = json.loads(Path(a.first_stage).read_text())
     if a.cmd == "_backend":
         res = run_backend(
-            a.backend, first, queries, docs, a.depth, a.n_queries, a.threads, Path(a.out)
+            a.backend,
+            first,
+            queries,
+            docs,
+            a.depth,
+            a.n_queries,
+            a.threads,
+            Path(a.out),
+            model_dir,
+            onnx_dir,
         )
         print("RESULT " + json.dumps(res))
         return 0
@@ -168,10 +193,10 @@ def main(argv: list[str] | None = None) -> int:
         "depth": a.depth,
         "n_queries": a.n_queries,
         "threads": a.threads,
-        "cross_encoder": CE_NAME,
+        "cross_encoder": CE_NAME if not model_dir else str(model_dir),
         "split": "validation",
     }
-    rd = runs.new_run_dir("benchmark-inference", cfg)
+    rd = runs.new_run_dir(f"onnx-compare-{a.tag}" if a.tag else "benchmark-inference", cfg)
     results, logits = {}, {}
     for b in BACKENDS:
         npy = rd / f"{b}_logits.npy"
@@ -193,6 +218,9 @@ def main(argv: list[str] | None = None) -> int:
                 str(a.threads),
                 "--out",
                 str(npy),
+                *(["--model", a.model] if a.model else []),
+                "--onnx-dir",
+                a.onnx_dir,
             ],
             capture_output=True,
             text=True,
@@ -206,9 +234,13 @@ def main(argv: list[str] | None = None) -> int:
     qids = sorted(first)[: a.n_queries]
     ref = logits["torch_fp32"]
     sizes = {
-        "torch_fp32": (Path("models/ms-marco-MiniLM-L6-v2/model.safetensors")).stat().st_size,
-        "onnx_fp32": (OUT / "model_fp32.onnx").stat().st_size,
-        "onnx_int8": (OUT / "model_int8.onnx").stat().st_size,
+        "torch_fp32": (
+            (model_dir or Path("models") / "ms-marco-MiniLM-L6-v2") / "model.safetensors"
+        )
+        .stat()
+        .st_size,
+        "onnx_fp32": (onnx_dir / "model_fp32.onnx").stat().st_size,
+        "onnx_int8": (onnx_dir / "model_int8.onnx").stat().st_size,
     }
     for b, lg in logits.items():
         r = results[b]

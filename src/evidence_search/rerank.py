@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from . import runs
+from . import resolve, runs
 from .metrics import evaluate
 from .pipeline import dev_data, load_searcher
 from .types import Document
@@ -68,6 +68,7 @@ def rerank_ids(ids: list[str], scores: np.ndarray, depth: int) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser()
+    p.add_argument("--retriever", default=None, help="trained retriever name, e.g. D1 (manifest)")
     p.add_argument("--model", default="sentence-transformers/all-MiniLM-L6-v2")
     p.add_argument("--index-dir", default="artifacts/index/minilm-base")
     p.add_argument("--first-stage", default="hybrid", choices=["hybrid", "dense", "bm25"])
@@ -75,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--latency-queries", type=int, default=30)
     p.add_argument("--threads", type=int, default=6)
     a = p.parse_args(argv)
+    if a.retriever:  # manifest-selected epoch, never a hardcoded checkpoint
+        model_dir, index_dir = resolve.retriever_paths(a.retriever, resolve.load_manifest())
+        a.model, a.index_dir = str(model_dir), str(index_dir)
     torch.set_num_threads(a.threads)
     depths = [int(x) for x in a.depths.split(",")]
     queries, qrels = dev_data()

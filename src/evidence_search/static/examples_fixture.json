@@ -1,0 +1,29 @@
+{
+ "source": "OFFLINE FIXTURE (14 invented abstracts). These examples show plumbing and edge cases only.",
+ "examples": [
+  {
+   "id": "q3",
+   "kind": "fixture",
+   "query": "dietary fiber intake",
+   "why": "Fixture: BM25 returns d09, d08, d03 (multiple relevant documents)."
+  },
+  {
+   "id": "q1",
+   "kind": "fixture",
+   "query": "IL-6 rheumatoid arthritis",
+   "why": "Fixture: exact-term match."
+  },
+  {
+   "id": "q2",
+   "kind": "fixture",
+   "query": "does a good night of rest help people retain what they studied",
+   "why": "Fixture: a lexical failure on purpose; the relevant d01 shares no token."
+  },
+  {
+   "id": "q6",
+   "kind": "fixture",
+   "query": "the and of",
+   "why": "Fixture: only stop words, so the empty-result state is shown."
+  }
+ ]
+}

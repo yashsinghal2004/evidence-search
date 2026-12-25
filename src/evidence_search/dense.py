@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .resolve import posix
 from .types import Document
 
 DEFAULT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -60,7 +61,11 @@ class Encoder:
         if max_seq_length:
             self.model.max_seq_length = max_seq_length
         self.max_seq_length = self.model.max_seq_length
-        self.dim = self.model.get_sentence_embedding_dimension()
+        dim_fn = (
+            getattr(self.model, "get_embedding_dimension", None)
+            or self.model.get_sentence_embedding_dimension
+        )
+        self.dim = dim_fn()
 
     @property
     def revision(self) -> str:
@@ -99,8 +104,19 @@ def make_spec(docs: list[Document], enc: Encoder) -> IndexSpec:
     )
 
 
-def build_index(docs: list[Document], enc: Encoder, out_dir: Path, batch_size: int = 32) -> dict:
-    """Encode and write atomically (temp dir -> rename)."""
+def build_index(
+    docs: list[Document],
+    enc: Encoder,
+    out_dir: Path,
+    batch_size: int = 32,
+    overwrite: bool = False,
+) -> dict:
+    """Encode and write atomically (temp dir -> rename). Never replaces an existing index unless
+    `overwrite=True`: indexes are experiment artifacts."""
+    if out_dir.exists() and not overwrite:
+        raise FileExistsError(
+            f"index {out_dir} exists; choose another --index-dir or pass --overwrite"
+        )
     texts = [doc_text(d) for d in docs]
     vecs = enc.encode(texts, batch_size)
     if vecs.shape != (len(docs), enc.dim):
@@ -143,7 +159,12 @@ class DenseIndex:
             raise StaleIndexError(f"no index at {index_dir}")
         manifest = json.loads(mpath.read_text(encoding="utf-8"))
         have = manifest["spec"]
-        diff = {k: (have.get(k), v) for k, v in asdict(expected).items() if have.get(k) != v}
+        norm = lambda k, v: posix(v) if k == "model" and isinstance(v, str) else v  # noqa: E731
+        diff = {  # recorded model paths may use Windows separators; compare them platform-neutrally
+            k: (have.get(k), v)
+            for k, v in asdict(expected).items()
+            if norm(k, have.get(k)) != norm(k, v)
+        }
         if diff:
             raise StaleIndexError(f"index does not match requested spec (index, wanted): {diff}")
         vecs = np.load(index_dir / "vectors.npy")

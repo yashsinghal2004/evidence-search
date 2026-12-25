@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import data, runs
+from . import data, resolve, runs
 from .corpus import load_corpus
 from .dense import DenseIndex, Encoder, make_spec
 from .freeze import MANIFEST
@@ -49,6 +49,7 @@ def bootstrap_ci(diff: np.ndarray, seed: int = 42) -> tuple[float, float]:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--acknowledge-already-inspected", action="store_true")
+    p.add_argument("--g-checkpoint", default=str(resolve.G_CHECKPOINT))
     a = p.parse_args(argv)
     if os.environ.get("EVIDENCE_ALLOW_TEST") != "1":
         print("refusing: set EVIDENCE_ALLOW_TEST=1 to run the one-time final test evaluation")
@@ -80,38 +81,38 @@ def main(argv: list[str] | None = None) -> int:
     }
     rd = runs.new_run_dir("final-eval", cfg)
 
-    base_idx = ("sentence-transformers/all-MiniLM-L6-v2", "artifacts/index/minilm-base")
-    d0 = (r"artifacts\models\D0-seed42\epoch1", r"artifacts\index\D0-seed42-e1")
-    d1 = (r"artifacts\models\D1-seed42\epoch1", r"artifacts\index\D1-seed42-e1")
+    plan = resolve.variant_plan(manifest, g_checkpoint=Path(a.g_checkpoint))
+    unplanned = [v for v in variants if v not in plan]
+    if unplanned:
+        raise SystemExit(
+            f"manifest variants {unplanned} do not match the selected epochs {list(plan)}"
+        )
     ranks: dict[str, dict[str, list[str]]] = {}
+    texts = {q["id"]: q["text"] for q in tq}
+    searchers: dict[tuple, Searcher] = {}
+    ces: dict[str | None, CrossEncoder] = {}
+    base = Searcher(docs)  # shared BM25 + documents
 
     def run_mode(s: Searcher, mode: str) -> dict[str, list[str]]:
         return {q["id"]: [r["id"] for r in s.rank(q["text"], mode, 100)[0]] for q in tq}
 
-    s_base = searcher_for(docs, *base_idx)
-    ranks["A_bm25"] = run_mode(s_base, "bm25")
-    ranks["B_dense_base"] = run_mode(s_base, "dense")
-    ranks["C_hybrid_base"] = run_mode(s_base, "hybrid")
-    ranks["D0_dense_e1"] = run_mode(searcher_for(docs, *d0), "dense")
-    s_e = searcher_for(docs, *d1)
-    ranks["D1_dense_e1"] = run_mode(s_e, "dense")
-    ranks["E_hybrid_D1e1"] = run_mode(s_e, "hybrid")
-    ce = CrossEncoder()
-    texts = {q["id"]: q["text"] for q in tq}
-    for name, first in (
-        ("F_rerank20_on_E", ranks["E_hybrid_D1e1"]),
-        ("F_rerank20_on_bm25", ranks["A_bm25"]),
-    ):
-        ranks[name] = {}
-        for qid, ids in first.items():
-            sc = ce.score(texts[qid], [s_base.docs[x] for x in ids[:20]])
-            ranks[name][qid] = rerank_ids(ids, sc, 20)
-    if "G_reranker_ft" in variants:
-        g = CrossEncoder(Path("artifacts/models/reranker-G"))
-        ranks["G_reranker_ft"] = {}
-        for qid, ids in ranks["E_hybrid_D1e1"].items():
-            sc = g.score(texts[qid], [s_base.docs[x] for x in ids[:20]])
-            ranks["G_reranker_ft"][qid] = rerank_ids(ids, sc, 20)
+    for name in variants:  # plan order: first stages precede the rerankers that need them
+        spec = plan[name]
+        if spec["mode"] != "rerank":
+            if spec["encoder"] is None:
+                ranks[name] = run_mode(base, "bm25")
+            else:
+                if spec["encoder"] not in searchers:
+                    searchers[spec["encoder"]] = searcher_for(docs, *spec["encoder"])
+                ranks[name] = run_mode(searchers[spec["encoder"]], spec["mode"])
+    for name in variants:
+        spec = plan[name]
+        if spec["mode"] == "rerank":
+            ce = ces.setdefault(spec["reranker"], CrossEncoder(spec["reranker"]))
+            ranks[name] = {}
+            for qid, ids in ranks[spec["first"]].items():
+                sc = ce.score(texts[qid], [base.docs[x] for x in ids[:20]])
+                ranks[name][qid] = rerank_ids(ids, sc, 20)
 
     pq = {v: per_query(qrels, ranks[v]) for v in variants}
     qids = sorted(qrels)
