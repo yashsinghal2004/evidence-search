@@ -36,3 +36,10 @@ Avoid: "production scale", "state of the art", "served users". Single seed; test
 **Experiment to rerun yourself:** re-split validation with 3 seeds (or 5-fold on train) and recompute BM25-vs-E-vs-G.
 If E and G beat BM25 in most folds, the 121-query validation was misleading; if not, the test gain is a property of the
 test queries. Either outcome tells you how much to trust a single small validation set.
+
+---
+**Dated clarification (2026-12-25).** Bullet 2's "failed the 500 ms serving budget" and "~2.0 s P95 ... measured with the pretrained
+cross-encoder" are superseded by a direct measurement of the fine-tuned reranker G: 2,389 ms P95 at concurrency 1
+([serving_benchmark.md](serving_benchmark.md)). Its validation gain over BM25 is +0.0006 nDCG@10 and F-to-G is not
+established by paired intervals ([decision_check.md](decision_check.md)). The test figures above are historical and unchanged.
+This file is interview preparation, not part of the product documentation.

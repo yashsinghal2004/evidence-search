@@ -131,3 +131,9 @@ Optional Phase 9 (exact vs HNSW at 100k docs), extra seeds, D1 epoch 3, GPU FP16
 
 ## Next command
 `python tasks.py report` after any new run; to continue science: cross-validate BM25 vs E vs G on train+validation folds (see LEARNING.md).
+
+
+## 2026-12-24 addendum (finish pass; historical text above is unchanged)
+Concurrency/permit bug fixed, named variants A-G served and benchmarked, wheel/Docker/CI repaired, scale experiment run. See
+`docs/finish_audit.md` for evidence and `docs/clarifications.md` for corrected wording (notably: G's latency was unmeasured above; it is
+now 2,389 ms P95 at c=1 in `docs/serving_benchmark.md`). The Phase 9 "not run" statements above are superseded by `docs/scale_experiment.md`.

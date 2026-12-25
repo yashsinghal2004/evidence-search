@@ -1,0 +1,29 @@
+{
+  "split": "validation",
+  "variants": [
+    "A",
+    "E",
+    "F",
+    "G"
+  ],
+  "top_k": 10,
+  "n_queries": 121,
+  "mode": "full",
+  "warmup_requests": 30,
+  "concurrency": [
+    1,
+    4
+  ],
+  "seconds_per_run": 60,
+  "repeats": 3,
+  "server": "uvicorn, 1 process per variant, MAX_CONCURRENCY=2, MAX_QUEUE=16, TIMEOUT_S=30",
+  "result_cache": "none implemented",
+  "variants_config": "configs\\variants.scifact.json",
+  "seed": 42,
+  "rule": {
+    "p95_budget_ms_c1": 500.0,
+    "max_fail_or_fallback": 0.01,
+    "tolerance_ndcg10": 0.01
+  },
+  "offline_rankings_reused_from": "20261224-123011-serving-wiring-e6b564886153"
+}

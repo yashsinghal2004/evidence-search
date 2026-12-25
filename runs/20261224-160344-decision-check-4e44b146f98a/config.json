@@ -1,0 +1,5 @@
+{
+  "seed": 42,
+  "n_boot": 10000,
+  "split": "validation"
+}

@@ -1,0 +1,63 @@
+{
+  "torch_fp32": {
+    "backend": "torch_fp32",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 10.45057040970874,
+    "latency_ms_p50": 1797.617000003811,
+    "latency_ms_p95": 2729.371199995512,
+    "peak_rss_mb": 663.42578125,
+    "model_bytes": 90866412,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 0.0,
+    "mean_abs_diff_vs_torch": 0.0,
+    "top10_overlap_vs_torch": 1.0,
+    "ndcg10": 0.7089929473852674,
+    "ndcg10_delta_vs_torch": 0.0
+  },
+  "onnx_fp32": {
+    "backend": "onnx_fp32",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 4.214685368777811,
+    "latency_ms_p50": 4217.250200017588,
+    "latency_ms_p95": 7617.861399980029,
+    "peak_rss_mb": 1716.91796875,
+    "model_bytes": 90986579,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 6.198883056640625e-06,
+    "mean_abs_diff_vs_torch": 1.1214093547096127e-06,
+    "top10_overlap_vs_torch": 1.0,
+    "ndcg10": 0.7089929473852674,
+    "ndcg10_delta_vs_torch": 0.0
+  },
+  "onnx_int8": {
+    "backend": "onnx_int8",
+    "n_queries": 121,
+    "depth": 20,
+    "threads": 6,
+    "pairs": 2420,
+    "pairs_per_s": 4.524801830301869,
+    "latency_ms_p50": 4071.286999998847,
+    "latency_ms_p95": 6596.318899973994,
+    "peak_rss_mb": 2175.50390625,
+    "model_bytes": 23041057,
+    "shape_ok": true,
+    "finite": true,
+    "max_abs_diff_vs_torch": 0.9215021133422852,
+    "mean_abs_diff_vs_torch": 0.16459643840789795,
+    "top10_overlap_vs_torch": 0.9685950413223142,
+    "ndcg10": 0.710446537277357,
+    "ndcg10_delta_vs_torch": 0.0014535898920895463
+  },
+  "_notes": {
+    "fp32_agreement_tolerance_abs": 0.001,
+    "gpu_fp16_vs_fp32": "NOT MEASURED: torch CPU build, no CUDA"
+  }
+}
