@@ -1,20 +1,53 @@
 {
- "source": "VALIDATION split of SciFact train queries (never test)",
+ "source": "VALIDATION split of SciFact train queries (never test). nDCG@10 per variant, computed offline from saved validation rankings; verified against the running configuration by tests/test_variants_real.py.",
  "examples": [
   {
-   "id": "687",
-   "query": "Lamins are found within the inner layer of the nuclear membrane of all cells.",
-   "why": "neural/rerank beat BM25 here (paraphrase)"
+   "id": "211",
+   "kind": "keywords_win",
+   "query": "COPI coatmer is involved in viral replication.",
+   "why": "Keywords win: the one judged-relevant paper is titled 'COPI Complex Is a Regulator of Lipid Homeostasis'; the exact token COPI puts it first for BM25 (nDCG@10 1.0), while hybrid E misses it (0.0).",
+   "compare": [
+    "A",
+    "E"
+   ],
+   "ndcg10": {
+    "A": 1.0,
+    "E": 0.0,
+    "F": 0.631,
+    "G": 1.0
+   }
   },
   {
-   "id": "69",
-   "query": "Activation of PPM1D enhances p53 function.",
-   "why": "BM25 beat the reranker here (exact term)"
+   "id": "687",
+   "kind": "learned_win",
+   "query": "Lamins are found within the inner layer of the nuclear membrane of all cells.",
+   "why": "Learned search wins: the judged-relevant paper ('Autophagy mediates degradation of nuclear lamina') is worded differently from the claim. BM25 finds nothing relevant in its top 10 (0.0); hybrid E does (0.631).",
+   "compare": [
+    "A",
+    "E"
+   ],
+   "ndcg10": {
+    "A": 0.0,
+    "E": 0.631,
+    "F": 0.5,
+    "G": 0.5
+   }
   },
   {
    "id": "351",
+   "kind": "failure",
    "query": "Distant CREs are important for transcriptional regulation.",
-   "why": "every system missed here (vocabulary gap)"
+   "why": "Failure: every variant scores 0.0. The judged-relevant paper is 'Enhancer Evolution across 20 Mammalian Species'; the claim says 'distant CREs', a vocabulary gap none of the systems bridged.",
+   "compare": [
+    "A",
+    "E"
+   ],
+   "ndcg10": {
+    "A": 0.0,
+    "E": 0.0,
+    "F": 0.0,
+    "G": 0.0
+   }
   }
  ]
 }

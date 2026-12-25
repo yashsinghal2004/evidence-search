@@ -33,7 +33,7 @@ def cmd_index(a) -> int:
     docs = load_corpus(data.DATA_DIR / "corpus.jsonl")
     enc = Encoder(a.model)
     t = time.perf_counter()
-    m = build_index(docs, enc, Path(a.index_dir), batch_size=a.batch_size)
+    m = build_index(docs, enc, Path(a.index_dir), batch_size=a.batch_size, overwrite=a.overwrite)
     print(
         f"indexed {m['n_docs']} docs dim={m['dim']} truncated={m['truncated_fraction']:.3%} "
         f"rev={m['spec']['model_revision'][:10]} in {time.perf_counter() - t:.0f}s -> {a.index_dir}"
@@ -155,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--index-dir", default=str(INDEX_DIR))
     p.add_argument("--batch-size", type=int, default=32)
+    p.add_argument("--overwrite", action="store_true", help="replace an existing index")
     p.add_argument("--modes", default="bm25,dense,hybrid")
     a = p.parse_args(argv)
     return {"index": cmd_index, "eval-dev": cmd_eval_dev}[a.cmd](a)

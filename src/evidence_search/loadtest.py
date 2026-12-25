@@ -18,25 +18,24 @@ from pathlib import Path
 import httpx
 import psutil
 
-from . import runs
+from . import resolve, runs
 from .pipeline import dev_data
 
-E_MODEL = r"artifacts\models\D1-seed42\epoch1"
-E_INDEX = r"artifacts\index\D1-seed42-e1"
 PORT = 8765
-CONFIGS = {  # name -> (env, mode requested)
-    "bm25": ({}, "bm25"),
-    "hybrid_E": ({"EVIDENCE_MODEL": E_MODEL, "EVIDENCE_INDEX": E_INDEX}, "hybrid"),
-    "rerank_E_d20": (
-        {
-            "EVIDENCE_MODEL": E_MODEL,
-            "EVIDENCE_INDEX": E_INDEX,
-            "EVIDENCE_RERANKER": "1",
-            "EVIDENCE_RERANK_DEPTH": "20",
-        },
-        "rerank",
-    ),
-}
+
+
+def configs() -> dict:
+    """name -> (env, mode requested); E uses the manifest-selected D1 epoch (historical: 1)."""
+    m, i = resolve.retriever_paths("D1", resolve.load_manifest())
+    e = {"EVIDENCE_MODEL": str(m), "EVIDENCE_INDEX": str(i)}
+    return {
+        "bm25": ({}, "bm25"),
+        "hybrid_E": (e, "hybrid"),
+        "rerank_E_d20": (
+            {**e, "EVIDENCE_RERANKER": "1", "EVIDENCE_RERANK_DEPTH": "20"},
+            "rerank",
+        ),
+    }
 
 
 def start_server(extra_env: dict) -> subprocess.Popen:
@@ -185,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         return drill(rd, shuffled)
     out = {}
     for name in a.configs.split(","):
-        env, mode = CONFIGS[name]
+        env, mode = configs()[name]
         srv = start_server(env)
         try:
             cold = wait_ready()
@@ -222,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def drill(rd: Path, queries: list[dict]) -> int:
-    env, _ = CONFIGS["rerank_E_d20"]
+    env, _ = configs()["rerank_E_d20"]
     srv = start_server({**env, "EVIDENCE_AUTO_MODE": "rerank"})
     log = {}
     try:

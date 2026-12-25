@@ -73,9 +73,12 @@ def environment() -> dict:
     }
 
 
-def new_run_dir(name: str, cfg: dict, root: Path = Path("runs")) -> Path:
+def new_run_dir(name: str, cfg: dict, root: Path = Path("runs"), run_id: str | None = None) -> Path:
+    """Fresh run directory (never reused). `run_id` replaces the generated name."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    d = root / f"{stamp}-{name}-{config_hash(cfg)}"
+    if run_id and f"-{name}-" not in run_id:
+        raise ValueError(f"run id {run_id!r} must contain '-{name}-' so tools can find it")
+    d = root / (run_id or f"{stamp}-{name}-{config_hash(cfg)}")
     d.mkdir(parents=True, exist_ok=False)
     (d / "config.json").write_text(json.dumps(cfg, indent=2, default=str), encoding="utf-8")
     (d / "environment.json").write_text(json.dumps(environment(), indent=2), encoding="utf-8")

@@ -13,3 +13,10 @@ models/
 *.onnx
 feedback/
 .env
+build/
+dist/
+progress/
+
+# local instruction files
+01_Evidence_Search.md
+Evidence_Search_Finish.md

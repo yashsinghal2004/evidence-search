@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "corpus": "artifacts/data/scifact/corpus.jsonl",
+  "description": "Serving variants over the SciFact build. Hashes pin the exact local weights/tokenizers that produced the reported results; a mismatch refuses to start.",
+  "data_version": "scifact",
+  "encoders": {
+    "base": {
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "index": "artifacts/index/minilm-base",
+      "expect": {
+        "weights": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+        "tokenizer": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
+      }
+    },
+    "D1": {
+      "retriever": "D1",
+      "expect": {
+        "weights": "85a91ecb62bd04e1f1c5eb14b650a2b9225c7d8d836d7433ecef06a5d8db53ab",
+        "tokenizer": "851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c"
+      }
+    }
+  },
+  "rerankers": {
+    "pretrained": {
+      "path": "models/ms-marco-MiniLM-L6-v2",
+      "expect": {
+        "weights": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+        "tokenizer": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+      }
+    },
+    "G": {
+      "path": "artifacts/models/reranker-G",
+      "expect": {
+        "weights": "4069feea9b937f4106bb2f8b19d9871f286b795ed5631ca1da3f7735a99dd056",
+        "tokenizer": "fd823293c3376ed9d85ead2b0de5e6c80f642b8d8de20f4ad8b8745c57ec2107"
+      }
+    }
+  },
+  "variants": {
+    "A": {
+      "mode": "bm25",
+      "label": "A \u00b7 BM25 (keywords)",
+      "description": "BM25 over title + abstract. The frozen auto choice.",
+      "fallback": []
+    },
+    "B": {
+      "mode": "dense",
+      "encoder": "base",
+      "label": "B \u00b7 pretrained dense",
+      "description": "all-MiniLM-L6-v2 exact cosine search.",
+      "fallback": [
+        "A"
+      ]
+    },
+    "D1": {
+      "mode": "dense",
+      "encoder": "D1",
+      "label": "D1 \u00b7 fine-tuned dense",
+      "description": "MiniLM fine-tuned on SciFact train queries with hard negatives (D1, epoch selected on validation).",
+      "fallback": [
+        "A"
+      ]
+    },
+    "E": {
+      "mode": "hybrid",
+      "encoder": "D1",
+      "label": "E \u00b7 hybrid BM25 + fine-tuned dense",
+      "description": "Reciprocal rank fusion of BM25 and D1.",
+      "fallback": [
+        "A"
+      ]
+    },
+    "F": {
+      "mode": "rerank",
+      "encoder": "D1",
+      "reranker": "pretrained",
+      "depth": 20,
+      "label": "F \u00b7 E + pretrained reranker (top 20)",
+      "description": "cross-encoder/ms-marco-MiniLM-L6-v2 reorders the top 20 of E.",
+      "fallback": [
+        "E",
+        "A"
+      ]
+    },
+    "G": {
+      "mode": "rerank",
+      "encoder": "D1",
+      "reranker": "G",
+      "depth": 20,
+      "label": "G \u00b7 E + fine-tuned reranker (top 20)",
+      "description": "ms-marco MiniLM cross-encoder fine-tuned on SciFact train queries, reorders the top 20 of E.",
+      "fallback": [
+        "E",
+        "A"
+      ]
+    }
+  },
+  "aliases": {
+    "bm25": "A",
+    "dense": "D1",
+    "hybrid": "E",
+    "rerank": "F"
+  }
+}

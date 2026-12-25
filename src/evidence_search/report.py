@@ -3,6 +3,7 @@ artifact are printed as 'not measured'."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -12,7 +13,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from . import runs  # noqa: E402
+from . import resolve, runs  # noqa: E402
 
 DOCS = Path("docs")
 NM = "not measured"
@@ -41,8 +42,133 @@ def _med(rs):
     return med
 
 
-def main() -> int:
-    DOCS.mkdir(exist_ok=True)
+def train_status_line(name: str, run_dir: Path | None) -> str:
+    """Completion state read from the run's own artifacts (status.json, summary.json, metrics)."""
+    if not run_dir:
+        return f"{name}: no run recorded."
+    cfg, em = jl(run_dir / "config.json") or {}, jl(run_dir / "epoch_metrics.json") or []
+    planned, done = cfg.get("epochs"), len(em)
+    status = jl(run_dir / "status.json")
+    if status:
+        state = status["state"]
+    elif (run_dir / "summary.json").exists():
+        state = "completed"
+    else:
+        state = "incomplete (no summary.json or status.json: the process ended before finishing)"
+    curve = jl(run_dir / "train_curve.json") or []
+    last = f", last logged step {curve[-1]['step']}" if curve else ""
+    return (
+        f"{name}: {state}; {done} of {planned} epochs evaluated{last}. "
+        + ("" if state == "completed" else "Results of the evaluated epochs are kept as they are. ")
+    ).rstrip()
+
+
+class SourceMismatch(ValueError):
+    """The chosen run directories do not describe one consistent experiment."""
+
+
+SOURCE_KEYS = {
+    "eval_dev": "eval-dev",
+    "train_D0": "train-D0",
+    "train_D1": "train-D1",
+    "rerank_E": "rerank-dev",
+    "rerank_bm25": "rerank-dev",
+    "loadtest": "loadtest-run",
+    "include_G": "train-reranker-G",
+    "bench": "benchmark-inference",
+    "drill": "loadtest-drill",
+    "final": "final-eval",
+}
+
+
+def select_sources(overrides: dict[str, str] | None = None, root: Path = Path("runs")) -> dict:
+    """Run directories to report on. Order of precedence: explicit override, the run recorded in
+    the frozen selection manifest, the run named in the final-eval lock file; only as a last
+    resort the newest run of that kind (and the report says so). Never mixes silently."""
+    overrides = overrides or {}
+    man = jl(resolve.MANIFEST) or {}
+    recorded = {k: resolve.portable(v) for k, v in man.get("sources", {}).items()}
+    lock = Path("artifacts/final_eval.lock")
+    if lock.exists():
+        recorded.setdefault("final", root / lock.read_text().split()[0])
+    out, how = {}, {}
+    for key in SOURCE_KEYS:
+        if key in overrides:
+            out[key], how[key] = resolve.portable(overrides[key]), "explicit"
+        elif key in recorded:
+            out[key], how[key] = recorded[key], "frozen manifest / lock"
+        else:
+            where = {"rerank_E": lambda c: c["first_stage"] == "hybrid"}.get(key)
+            if key == "rerank_bm25":
+                where = lambda c: c["first_stage"] == "bm25"  # noqa: E731
+            try:
+                out[key] = runs.find_run(SOURCE_KEYS[key], where or (lambda c: True), root)
+                how[key] = "NEWEST of its kind (not pinned)"
+            except FileNotFoundError:
+                out[key], how[key] = None, "absent"
+    out["_how"] = how
+    return out
+
+
+def validate_sources(src: dict) -> list[str]:
+    """Consistency problems between the selected runs (empty list = compatible)."""
+    bad = []
+
+    def cfg(k):
+        d = src.get(k)
+        return jl(Path(d) / "config.json") if d else None
+
+    for k in ("eval_dev", "rerank_E", "rerank_bm25"):
+        c = cfg(k)
+        if c and c.get("split") != "validation":
+            bad.append(f"{k}: split is {c.get('split')!r}, expected 'validation'")
+    ce, cb = cfg("rerank_E"), cfg("rerank_bm25")
+    if ce and ce.get("first_stage") != "hybrid":
+        bad.append("rerank_E: first stage is not hybrid")
+    if cb and cb.get("first_stage") != "bm25":
+        bad.append("rerank_bm25: first stage is not bm25")
+    if ce and cb and ce.get("cross_encoder_revision") != cb.get("cross_encoder_revision"):
+        bad.append("rerank runs used different cross-encoder revisions")
+    d1 = src.get("train_D1")
+    if ce and d1 and (Path(d1) / "epoch_metrics.json").exists():
+        want = f"D1-seed42-e{resolve.best_epoch_from_run(d1)}"
+        if not resolve.posix(ce.get("index", "")).endswith(want):
+            bad.append(f"rerank_E index {ce.get('index')!r} is not the selected D1 index {want}")
+    g = cfg("include_G")
+    if (
+        g
+        and ce
+        and not resolve.posix(g.get("first_stage_file", "")).startswith(
+            resolve.posix(src["rerank_E"])
+        )
+    ):
+        bad.append("G was evaluated on a different first-stage run than rerank_E")
+    return bad
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Build docs/report.md from explicit run IDs")
+    for k in SOURCE_KEYS:
+        ap.add_argument(f"--{k.replace('_', '-')}", default=None, help="run dir (default: pinned)")
+    ap.add_argument("--out", default=str(DOCS / "report.md"))
+    ap.add_argument("--check", action="store_true", help="validate sources and exit")
+    a = ap.parse_args(argv)
+    src = select_sources({k: getattr(a, k) for k in SOURCE_KEYS if getattr(a, k)})
+    problems = validate_sources(src)
+    for k, v in src.items():
+        if k != "_how":
+            print(f"{k:12} {v}  [{src['_how'][k]}]")
+    if problems:
+        print("SOURCE MISMATCH:\n  " + "\n  ".join(problems))
+        return 2
+    if a.check:
+        print("sources compatible")
+        return 0
+    return build(src, Path(a.out))
+
+
+def build(src: dict, out_path: Path) -> int:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     L: list[str] = [
         "# Experiment report",
         "",
@@ -50,18 +176,19 @@ def main() -> int:
         "**Validation** = 121 held-out *training* queries used for all selection. "
         "**Test** = the official 300 queries, evaluated once after freezing.",
         "",
+        "> Dated clarifications (2026-12-24), including that G's latency was not measured "
+        "in this report: see [clarifications.md](clarifications.md). "
+        "New validation-only serving numbers: "
+        "[serving_benchmark.md](serving_benchmark.md).",
+        "",
     ]
-    ev = newest("eval-dev", lambda c: "hybrid" in c["modes"])
+    ev = src["eval_dev"]
     dev = jl(ev / "metrics.json") if ev else None
-    d0d, d1d = newest("train-D0"), newest("train-D1")
-    rE = newest("rerank-dev", lambda c: c["first_stage"] == "hybrid")
-    rB = newest("rerank-dev", lambda c: c["first_stage"] == "bm25")
-    bench = newest("benchmark-inference")
-    lt = newest("loadtest-run")
-    drill = newest("loadtest-drill")
-    gdir = newest("train-reranker-G")
-    fin = newest("final-eval")
-    man = jl(Path("artifacts/serving/selection_manifest.json"))
+    d0d, d1d = src["train_D0"], src["train_D1"]
+    rE, rB = src["rerank_E"], src["rerank_bm25"]
+    bench, lt, drill = src["bench"], src["loadtest"], src["drill"]
+    gdir, fin = src["include_G"], src["final"]
+    man = jl(resolve.MANIFEST)
 
     # ---- validation table ----
     rows = []  # (label, ndcg, r10, mrr, r100, source)
@@ -156,13 +283,13 @@ def main() -> int:
     ax.set(xlabel="step", ylabel="training loss", title="Training curves")
     ax.legend()
     fig.tight_layout()
-    fig.savefig(DOCS / "training_curves.png", dpi=130)
+    fig.savefig(out_path.parent / "training_curves.png", dpi=130)
     plt.close(fig)
     L += [
         "",
         "![training curves](training_curves.png)",
         "",
-        "D1 stopped at step 98 of 147 (interrupted); epoch 3 was never evaluated. "
+        *[train_status_line(n, d) for n, d in (("D0", d0d), ("D1", d1d))],
         "Single seed (42); no variance estimate.",
         "",
     ]
@@ -282,7 +409,7 @@ def main() -> int:
         )
         ax.set_xscale("log")
         fig.tight_layout()
-        fig.savefig(DOCS / "quality_vs_latency.png", dpi=130)
+        fig.savefig(out_path.parent / "quality_vs_latency.png", dpi=130)
         plt.close(fig)
         L += [
             "![quality vs latency](quality_vs_latency.png)",
@@ -363,8 +490,8 @@ def main() -> int:
         "HTTP load test and failure drill were run plugged in.",
         "",
     ]
-    (DOCS / "report.md").write_text("\n".join(L), encoding="utf-8")
-    print("wrote docs/report.md")
+    out_path.write_text("\n".join(L), encoding="utf-8")
+    print("wrote", out_path)
     return 0
 
 

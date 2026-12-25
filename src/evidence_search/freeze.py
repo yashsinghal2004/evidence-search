@@ -11,7 +11,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from . import data, runs
+from . import data, resolve, runs
 from .data import sha256_file
 
 TOLERANCE = 0.01
@@ -20,17 +20,20 @@ MAX_FAIL_RATE = 0.01
 MANIFEST = Path("artifacts/serving/selection_manifest.json")
 SELECTION = Path("artifacts/serving/selection.json")
 
-# Frozen list of variants that the final evaluator will score (decided BEFORE any test labels).
-FINAL_VARIANTS = [
-    "A_bm25",
-    "B_dense_base",
-    "C_hybrid_base",
-    "D0_dense_e1",
-    "D1_dense_e1",
-    "E_hybrid_D1e1",
-    "F_rerank20_on_E",
-    "F_rerank20_on_bm25",
-]
+
+# Frozen list of variants that the final evaluator scores (decided BEFORE any test labels). The
+# names carry the validation-selected epochs, e.g. a D1 winner at epoch 2 gives E_hybrid_D1e2.
+def final_variants(d0_epoch: int, d1_epoch: int) -> list[str]:
+    return [
+        "A_bm25",
+        "B_dense_base",
+        "C_hybrid_base",
+        f"D0_dense_e{d0_epoch}",
+        f"D1_dense_e{d1_epoch}",
+        f"E_hybrid_D1e{d1_epoch}",
+        "F_rerank20_on_E",
+        "F_rerank20_on_bm25",
+    ]
 
 
 def _load(p) -> dict:
@@ -42,7 +45,18 @@ def main(argv: list[str] | None = None) -> int:
     for k in ("eval-dev", "train-D0", "train-D1", "rerank-E", "rerank-bm25", "loadtest"):
         p.add_argument(f"--{k}", default=None, help="run dir (default: newest matching)")
     p.add_argument("--include-G", default=None, help="train-reranker-G run dir if it ran")
+    p.add_argument("--out", default=str(MANIFEST), help="manifest path (never overwritten)")
+    p.add_argument(
+        "--selection-out", default=None, help="auto-selection json (default: next to --out)"
+    )
     a = p.parse_args(argv)
+    out_manifest = Path(a.out)
+    if out_manifest.exists():
+        print(
+            f"refusing to overwrite the frozen manifest {out_manifest}. Write a new, separately "
+            "named one with --out (and --selection-out)."
+        )
+        return 2
     a.eval_dev = a.eval_dev or runs.find_run("eval-dev", lambda c: "hybrid" in c["modes"])
     a.train_D0 = a.train_D0 or runs.find_run("train-D0")
     a.train_D1 = a.train_D1 or runs.find_run("train-D1")
@@ -112,7 +126,8 @@ def main(argv: list[str] | None = None) -> int:
         "selected": auto,
         "auto_mode": auto_mode,
         "rationale": rationale,
-        "final_variants": FINAL_VARIANTS + (["G_reranker_ft"] if a.include_G else []),
+        "final_variants": final_variants(resolve.best_epoch(d0), resolve.best_epoch(d1))
+        + (["G_reranker_ft"] if a.include_G else []),
         "validation_only": True,
         "sources": {k: str(v) for k, v in vars(a).items() if v},
         "retriever_selected": {
@@ -124,20 +139,27 @@ def main(argv: list[str] | None = None) -> int:
         "fingerprints": {
             "data_manifest_sha256": sha256_file(data.DATA_DIR / "manifest.json"),
             "split_sha256": sha256_file(data.DATA_DIR / "split.json"),
-            "index_E_manifest": _load("artifacts/index/D1-seed42-e1/manifest.json")["spec"],
-            "index_base_manifest": _load("artifacts/index/minilm-base/manifest.json")["spec"],
-            "cross_encoder_revision": Path("models/ms-marco-MiniLM-L6-v2/REVISION").read_text(),
+            "index_E_manifest": _load(
+                resolve.INDEX_ROOT / f"D1-seed42-e{resolve.best_epoch(d1)}" / "manifest.json"
+            )["spec"],
+            "index_base_manifest": _load(resolve.BASE_INDEX / "manifest.json")["spec"],
+            "cross_encoder_revision": (
+                Path("models") / "ms-marco-MiniLM-L6-v2" / "REVISION"
+            ).read_text(),
             "environment": runs.environment(),
         },
     }
-    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    if MANIFEST.exists():
-        os.chmod(MANIFEST, stat.S_IWRITE)
-    MANIFEST.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
-    os.chmod(MANIFEST, stat.S_IREAD)
-    SELECTION.write_text(
+    out_manifest.parent.mkdir(parents=True, exist_ok=True)
+    out_manifest.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
+    os.chmod(out_manifest, stat.S_IREAD)
+    sel_out = Path(a.selection_out) if a.selection_out else out_manifest.with_name("selection.json")
+    sel_out.write_text(
         json.dumps(
-            {"auto_mode": auto_mode, "validated": True, "manifest_sha256": sha256_file(MANIFEST)}
+            {
+                "auto_mode": auto_mode,
+                "validated": True,
+                "manifest_sha256": sha256_file(out_manifest),
+            }
         ),
         encoding="utf-8",
     )
