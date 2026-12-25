@@ -1,0 +1,25 @@
+{
+  "experiment": "faiss-flat-vs-hnsw",
+  "collection": "beir/quora/test (documents and queries), local only",
+  "n_docs": 100000,
+  "n_queries": 1000,
+  "seed": 42,
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "max_seq_length": 128,
+  "hnsw": {
+    "M": 32,
+    "efConstruction": 200,
+    "efSearch": [
+      16,
+      32,
+      64,
+      128,
+      256
+    ],
+    "metric": "inner_product"
+  },
+  "threads_build_and_batch": 6,
+  "threads_batch_one_latency": 1,
+  "faiss": "1.16.1",
+  "cpu_logical": 12
+}

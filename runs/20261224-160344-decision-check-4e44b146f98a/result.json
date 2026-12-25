@@ -1,0 +1,324 @@
+{
+ "run_id": "20261224-160344-decision-check-4e44b146f98a",
+ "n_groups": 68,
+ "means": {
+  "A": 0.7084201030628933,
+  "B": 0.5837400344781475,
+  "C": 0.6473272714278809,
+  "D0": 0.5770788161143896,
+  "D1": 0.5861627470969922,
+  "E": 0.655283804859136,
+  "F": 0.6872610198390627,
+  "G": 0.7089929473852674
+ },
+ "comparisons": [
+  {
+   "label": "B -> D1",
+   "what": "total dense fine-tuning (hard negatives included)",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.5837400344781475,
+   "mean_new": 0.5861627470969922,
+   "mean_delta": 0.002422712618844844,
+   "wins": 11,
+   "ties": 96,
+   "losses": 14,
+   "ci_query": [
+    -0.01855703369648987,
+    0.02435831017796804
+   ],
+   "ci_group": [
+    -0.021086989937958222,
+    0.025245903633420465
+   ]
+  },
+  {
+   "label": "D0 -> D1",
+   "what": "hard negatives (D0 has none)",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.5770788161143896,
+   "mean_new": 0.5861627470969922,
+   "mean_delta": 0.009083930982602606,
+   "wins": 16,
+   "ties": 95,
+   "losses": 10,
+   "ci_query": [
+    -0.013377691489876312,
+    0.03303491875977319
+   ],
+   "ci_group": [
+    -0.01481160245392723,
+    0.03325202918768749
+   ]
+  },
+  {
+   "label": "C -> E",
+   "what": "retriever inside hybrid (base vs fine-tuned dense)",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.6473272714278809,
+   "mean_new": 0.655283804859136,
+   "mean_delta": 0.007956533431255049,
+   "wins": 11,
+   "ties": 105,
+   "losses": 5,
+   "ci_query": [
+    -0.008073916412469408,
+    0.02390035110696369
+   ],
+   "ci_group": [
+    -0.008704816503609979,
+    0.024554184259362885
+   ]
+  },
+  {
+   "label": "F -> G",
+   "what": "reranker fine-tuning (same top-20 candidates from E)",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.6872610198390627,
+   "mean_new": 0.7089929473852674,
+   "mean_delta": 0.02173192754620461,
+   "wins": 15,
+   "ties": 94,
+   "losses": 12,
+   "ci_query": [
+    0.0004537459611750316,
+    0.045215768764733884
+   ],
+   "ci_group": [
+    -0.004158543509685398,
+    0.04891703428149941
+   ]
+  },
+  {
+   "label": "A -> E",
+   "what": "context: BM25 vs trained hybrid",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.7084201030628933,
+   "mean_new": 0.655283804859136,
+   "mean_delta": -0.05313629820375736,
+   "wins": 19,
+   "ties": 72,
+   "losses": 30,
+   "ci_query": [
+    -0.10447883888709171,
+    -0.0046584350200294
+   ],
+   "ci_group": [
+    -0.11874280668483919,
+    0.01119917971703285
+   ]
+  },
+  {
+   "label": "A -> G",
+   "what": "context: BM25 vs fine-tuned reranking",
+   "n_queries": 121,
+   "n_groups": 68,
+   "mean_base": 0.7084201030628933,
+   "mean_new": 0.7089929473852674,
+   "mean_delta": 0.0005728443223741549,
+   "wins": 21,
+   "ties": 82,
+   "losses": 18,
+   "ci_query": [
+    -0.03692246038777537,
+    0.03839955867300589
+   ],
+   "ci_group": [
+    -0.0410327085007304,
+    0.040502622768409595
+   ]
+  }
+ ],
+ "regressions": [
+  {
+   "query": "1364",
+   "n_relevant": 1,
+   "ranks_base": {
+    "8290953": 1
+   },
+   "ranks_new": {
+    "8290953": 11
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "Venules have less significant tunica adventitia than arterioles."
+  },
+  {
+   "query": "1258",
+   "n_relevant": 1,
+   "ranks_base": {
+    "12040627": 1
+   },
+   "ranks_new": {
+    "12040627": 13
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": false,
+   "text": "The recruitment of Wdr5 to its target loci depends on Kat8."
+  },
+  {
+   "query": "211",
+   "n_relevant": 1,
+   "ranks_base": {
+    "13794374": 1
+   },
+   "ranks_new": {
+    "13794374": 17
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "COPI coatmer is involved in viral replication."
+  },
+  {
+   "query": "1157",
+   "n_relevant": 1,
+   "ranks_base": {
+    "12584053": 1
+   },
+   "ranks_new": {
+    "12584053": 6
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "The DESMOND program demonstrates no significant impact on biochemical outcomes."
+  },
+  {
+   "query": "895",
+   "n_relevant": 1,
+   "ranks_base": {
+    "18750453": 2
+   },
+   "ranks_new": {
+    "18750453": 13
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "Over half of the gabonese children with Schimmelpenning-Feuerstein-Mims syndrome (SFM) had a plasma lactate of more than 5mmol/L."
+  },
+  {
+   "query": "1309",
+   "n_relevant": 1,
+   "ranks_base": {
+    "18231807": 2
+   },
+   "ranks_new": {
+    "18231807": 11
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": false,
+   "text": "Tonic signaling from the scFv prevents constitutive stimulation."
+  },
+  {
+   "query": "1159",
+   "n_relevant": 1,
+   "ranks_base": {
+    "12584053": 2
+   },
+   "ranks_new": {
+    "12584053": 23
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "The DESMOND program demonstrates no significant impact on weight loss."
+  },
+  {
+   "query": "347",
+   "n_relevant": 1,
+   "ranks_base": {
+    "11902109": 1
+   },
+   "ranks_new": {
+    "11902109": 4
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "Differentiation of progenitor cells to myeloid cells is skewed when insulin signaling is suppressed."
+  },
+  {
+   "query": "200",
+   "n_relevant": 1,
+   "ranks_base": {
+    "18231807": 1
+   },
+   "ranks_new": {
+    "18231807": 4
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": false,
+   "text": "CD28 initiates tonic signaling in conventional T cells, which causes an exhaustion phenotype and limited efficiency."
+  },
+  {
+   "query": "1307",
+   "n_relevant": 1,
+   "ranks_base": {
+    "18231807": 3
+   },
+   "ranks_new": {
+    "18231807": 15
+   },
+   "cause": "bad ordering (relevant paper retrieved but pushed below rank 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": false,
+   "text": "Tonic signaling from the scFv induces constitutive stimulation."
+  }
+ ],
+ "wins": [
+  {
+   "query": "687",
+   "n_relevant": 1,
+   "ranks_base": {
+    "4452659": 29
+   },
+   "ranks_new": {
+    "4452659": 2
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": false,
+   "text": "Lamins are found within the inner layer of the nuclear membrane of all cells."
+  },
+  {
+   "query": "342",
+   "n_relevant": 2,
+   "ranks_base": {
+    "7873737": 25,
+    "5884524": 3
+   },
+   "ranks_new": {
+    "7873737": 4,
+    "5884524": 1
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": false,
+   "long_abstract_over_190_words": true,
+   "text": "Diabetic patients with acute coronary syndrome experience decreased short-term and long-term risk for bleeding events."
+  },
+  {
+   "query": "680",
+   "n_relevant": 1,
+   "ranks_base": {
+    "9315213": 4
+   },
+   "ranks_new": {
+    "9315213": 1
+   },
+   "cause": "partial (fewer relevant papers in top 10)",
+   "sparse_judgments": true,
+   "long_abstract_over_190_words": true,
+   "text": "Lack of FGF21 in mice increases life expectancy."
+  }
+ ]
+}

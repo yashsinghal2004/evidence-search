@@ -1,0 +1,8 @@
+{
+  "corpus_ids_sha256": "7515d6efac7e5e9be95293313649585a8da1e278cdf7019d43a691a8ca3fa557",
+  "query_ids_sha256": "d46a3d0bd63a138a15511e92690c63d25809f7aa85e59ac28fded210f7285fcd",
+  "n_docs": 100000,
+  "n_queries": 1000,
+  "distinct_normalised_texts": 100000,
+  "exact_query_text_matches_in_corpus": 0
+}
