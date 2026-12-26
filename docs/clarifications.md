@@ -1,6 +1,6 @@
 # Dated clarifications to the historical reports
 
-The historical documents (`docs/report.md`, `docs/analysis.md`, `STATUS.md`, the frozen
+The historical documents (`docs/report.md`, `docs/analysis.md`, the frozen
 `artifacts/serving/selection_manifest.json` and run `runs/20261223-141650-final-eval-*`) are kept as written. Their
 numbers were re-derived from the saved per-query scores and match (`docs/finish_audit.md`). The points below correct
 wording that the evidence does not support.
