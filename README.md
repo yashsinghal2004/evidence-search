@@ -2,8 +2,10 @@
 
 [![ci](https://github.com/yashsinghal2004/evidence-search/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yashsinghal2004/evidence-search/actions/workflows/ci.yml)
 
-A search engine for scientific abstracts: type a claim, get **ranked related papers to inspect**. It is retrieval only. It does
-not verify claims, judge whether they are true, or return a confidence.
+A search engine for scientific abstracts: type a claim, get **ranked related papers to inspect**. Search is retrieval only. It does
+not verify claims, judge whether they are true, or return a confidence. An optional [answer view](#cited-answers-optional) adds a short
+answer whose every statement links to the exact abstract passage it came from, and says so when there is not enough evidence; it
+reports what abstracts state and still does not establish truth.
 
 **Use case.** A researcher on one CPU laptop wants related papers for a claim within a 500 ms P95 budget. Is neural search worth its cost?
 
@@ -66,6 +68,42 @@ python3.12 -m venv .venv && . .venv/bin/activate
 pip install -c requirements/constraints-light.txt -e ".[dev]" && python tasks.py smoke && python tasks.py serve
 ```
 
+## Cited answers (optional)
+
+`POST /v1/answer` (and the "Answer with sources" button) retrieves with the existing default, cuts the top abstracts into complete
+passages with stable ids and character spans, proposes short claims, and releases a claim only after its references resolve against
+that request's passage map and an automatic support check passes. Otherwise it abstains. Search is unchanged and keeps working
+if answering fails.
+
+```powershell
+.\.venv\Scripts\python -m evidence_search.demo          # supported answer, abstention, verifier outage (offline fixture)
+.\.venv\Scripts\python tasks.py serve                   # http://127.0.0.1:8000 , press "Answer with sources"
+```
+Offline demo output (14 invented fixture abstracts; **extractive**, no model, no network; the outage uses a labelled test double):
+
+| Question | Status | What you see |
+|---|---|---|
+| does dietary fiber intake increase gut microbiome diversity | `answered` | the sentence "Higher dietary fiber intake increased gut microbiome diversity over eight weeks." cited to `d08#p0` (chars 0-80), exact quote |
+| does lunar gravity change origami folding | `insufficient_evidence` | no claim; the retrieved passages are listed |
+| same question, verifier down | `verification_unavailable` | no unchecked claim; passages listed; `/v1/search` still 200 |
+
+**No real language model was run.** The default is extractive (verbatim sentences). A provider adapter exists for any OpenAI-compatible
+endpoint, off unless `EVIDENCE_GENERATOR_URL` and `EVIDENCE_GENERATOR_MODEL` are set (non-loopback hosts also need
+`EVIDENCE_ALLOW_EXTERNAL_GENERATOR=1`); it was exercised only against a local stub server. Outcomes are distinct (`answered`,
+`insufficient_evidence`, `conflicting_evidence`, `declined_out_of_scope`, `generator_unavailable`, `verification_unavailable`,
+`blocked`) and a fallback is always labelled. The support check is a heuristic and is labelled unreviewed.
+
+| Topic | Result (details and run directories in the linked page) |
+|---|---|
+| Guardrails | 15 scripted regression cases, 0 violations; 80 new offline tests (answer 40, evaluation 14, cache 11, ingestion 12, feedback 3); control-to-test table, threat model, remaining risks: [guardrails.md](docs/guardrails.md) |
+| Answer quality (development set, 29 author-written cases on invented abstracts, **not held-out, not human-reviewed**) | extractive-2: 19/19 correct, 0 unsupported citations shown, 8/8 correct abstentions, answer rate 19/27. The first version scored 15/19 with 6 unsupported pairs: [answer_evaluation.md](docs/answer_evaluation.md), [feedback_regression.md](docs/feedback_regression.md) |
+| Release comparator | `pass` / `fail` / `insufficient_evidence` against rules in `configs/answer_criteria.json`; verdict on the two runs: pass with a "development-set evidence" note |
+| Caching | exact-match embedding and result caches, **off by default**: result hits cost ~0.2 ms, P95 did not move, repeat rate in real use is unknown: [caching_decision.md](docs/caching_decision.md) |
+| Incremental ingestion | see [ingestion.md](docs/ingestion.md) |
+
+Pending (needs you): an approved real generator and its behavioural run, the 40-60 question independently reviewed set, and real
+feedback. Exact commands: [answer_evaluation.md](docs/answer_evaluation.md#reproduce).
+
 ## Real SciFact setup (needs models and indexes)
 ```bash
 pip install -c requirements/constraints-ml.txt -e ".[dev,ml,onnx,bench]"
@@ -79,7 +117,7 @@ back to the fixture under a trained label.
 
 ## Five-minute reviewer path
 1. `python tasks.py smoke` prints `smoke: OK [offline fixture]`.
-2. `python -m evidence_search.selfcheck --spawn` passes the HTTP checks (UI, examples, report, health, metrics, search, a clean 503).
+2. `python -m evidence_search.demo` shows a cited answer, an abstention and a verifier outage; `python -m evidence_search.selfcheck --spawn` passes the HTTP checks (UI, examples, report, health, metrics, search, a clean 503).
 3. `python -m evidence_search.evidence --check` confirms the results block above matches the saved runs.
 4. `python -m evidence_search.decisions --render runs/20261224-160344-decision-check-4e44b146f98a/result.json --out <temp file>`
    re-renders the paired-interval report without loading any model.
@@ -132,11 +170,16 @@ stops being enough.
 | design notes (split, negatives, fusion, overload) | [docs/design_notes.md](docs/design_notes.md) |
 | optional second-seed protocol (not run) | [docs/second_seed_protocol.md](docs/second_seed_protocol.md) |
 | audit of the previous release pass | [docs/finish_audit.md](docs/finish_audit.md) |
+| cited-answer guardrails, threat model | [docs/guardrails.md](docs/guardrails.md), [docs/answer_rubric.md](docs/answer_rubric.md) |
+| answer evaluation, failure and fix | [docs/answer_evaluation.md](docs/answer_evaluation.md), [docs/feedback_regression.md](docs/feedback_regression.md) |
+| caching decision | [docs/caching_decision.md](docs/caching_decision.md) |
+| incremental ingestion and recovery | [docs/ingestion.md](docs/ingestion.md) |
+| release review for the answer work | [docs/release_review.md](docs/release_review.md) |
 
 ## Limitations
 Small, clustered validation split; one seed; laptop hardware with the load generator on the same host; the official test set was
 inspected once; D1 epoch 3 never ran (interrupted); SciFact judgments are sparse, so unjudged relevant papers count as misses;
-the screenshot and examples come from the validation split; no live deployment exists.
+the screenshot and examples come from the validation split; no live deployment exists. For answers: no real generator was run, the support check is a heuristic, and the answer evaluation is a development set written by the author (no independent reviewer).
 
 ## Continuous integration
 Pushes and pull requests run lint, the unit and HTTP tests, the offline smoke test, a wheel build checked from an empty directory, a Docker

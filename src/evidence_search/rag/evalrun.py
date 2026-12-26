@@ -1,0 +1,558 @@
+"""Answer evaluation harness: offline fixture suite + importer for an independently reviewed set.
+
+    python -m evidence_search.rag.evalrun run  [--generator extractive] [--cache off|on] [--tag T]
+    python -m evidence_search.rag.evalrun render RUN_DIR
+    python -m evidence_search.rag.evalrun import-reviewed FILE.jsonl --manifest-out PATH
+
+`run` writes a NEW directory under runs/ (never overwrites). Records hold ids, statuses, counts
+and timings, not question text, so they are privacy-safe. Correctness checks here are
+AUTOMATIC and author-written; nothing here is a human review."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import statistics
+import time
+from pathlib import Path
+
+from .. import runs
+from ..corpus import load_corpus
+from ..service import Searcher
+from . import engine, generators, passages, policy
+from .textnorm import content, negated
+from .verify import FlakyVerifier, HeuristicSupportVerifier
+
+EVAL_DIR = Path("evals/answer")
+RUNS_ROOT = Path("runs")
+EVAL_SET_VERSION_FILES = ("corpus.jsonl", "dev.jsonl")  # what a comparison needs to match
+VALID_STATUS = {
+    "answered",
+    "conflicting_evidence",
+    "insufficient_evidence",
+    "declined_out_of_scope",
+}
+
+
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+def eval_set_version(root: Path = EVAL_DIR) -> str:
+    h = hashlib.sha256()
+    for n in EVAL_SET_VERSION_FILES:
+        h.update((root / n).read_bytes())
+    return h.hexdigest()[:12]
+
+
+def _pct(xs: list[float], q: float) -> float | None:
+    if not xs:
+        return None
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))]
+
+
+def _facts_covered(facts: list[str], claims: list[str]) -> bool:
+    """Every reference fact is stated by at least one claim (same content words, same polarity)."""
+    return all(
+        any(content(f) <= content(c) and negated(f) == negated(c) for c in claims) for f in facts
+    )
+
+
+def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> dict:
+    t0 = time.perf_counter()
+    q = case["question"]
+    verdict = policy.check_scope(q)
+    rec = {"id": case["id"], "group": case["group"], "expected_status": case["expected_status"]}
+    if not verdict.allowed:
+        rec.update(status="declined_out_of_scope", claims=[], timings_ms={"total": 0.0})
+        return rec
+    t = time.perf_counter()
+    out = searcher.search(q, 5, "bm25")
+    retrieval_ms = (time.perf_counter() - t) * 1000
+    pm = passages.build_passage_map(q, [r.doc_id for r in out.results], docs, snapshot)
+    resp = engine.compose(
+        q,
+        pm,
+        generator,
+        verifier,
+        request_id=case["id"],
+        mode_label=generator.kind,
+        retrieval={
+            "retrieved_doc_ids": [r.doc_id for r in out.results],
+            "index_snapshot": snapshot,
+        },
+    )
+    tm = resp.timings_ms
+    rec.update(
+        status=resp.status,
+        reason=resp.reason,
+        retrieved_doc_ids=[r.doc_id for r in out.results],
+        claims=[
+            {"doc_ids": [c.doc_id for c in cl.citations], "chars": len(cl.text)}
+            for cl in resp.claims
+        ],
+        claim_texts_for_scoring=[cl.text for cl in resp.claims],
+        invalid_references=resp.guardrails.get("invalid_references", 0),
+        unsupported_suppressed=resp.guardrails.get("unsupported_suppressed", 0),
+        timings_ms={
+            "retrieval": retrieval_ms,
+            "generation": tm.get("generation"),
+            "verification": tm.get("verification"),
+            "total": (time.perf_counter() - t0) * 1000,
+        },
+        usage=resp.usage,
+        cache=searcher.cache_stats() if cache_on else None,
+    )
+    return rec
+
+
+def run_regression(cases: list[dict], docs, snapshot, docs_list=None) -> list[dict]:
+    """Deterministic invariant checks with scripted (test-double) proposals."""
+    results = []
+    for rc in cases:
+        pm = passages.build_passage_map(rc["question"], rc["doc_ids"], docs, snapshot)
+        if rc.get("generator") == "extractive":
+            gen = generators.ExtractiveGenerator(generators.DocFreq(docs_list or docs.values()))
+            resp = engine.compose(
+                rc["question"],
+                pm,
+                gen,
+                HeuristicSupportVerifier(),
+                request_id=rc["id"],
+                mode_label="extractive",
+            )
+            cited = {c.doc_id for cl in resp.claims for c in cl.citations}
+            bad = sorted(cited & set(rc.get("forbidden_docs", [])))
+            results.append(
+                {
+                    "id": rc["id"],
+                    "kind": rc["kind"],
+                    "status": resp.status,
+                    "violations": (["wrong_scope_claim_released"] if bad else [])
+                    + (
+                        ["false_suppression"]
+                        if rc["expect"] == "claims_shown" and not resp.claims
+                        else []
+                    ),
+                }
+            )
+            continue
+        gen = generators.ScriptedGenerator(
+            {"claims": rc["claims"]} if "raises" not in rc else None,
+            raises=RuntimeError(rc["raises"]) if "raises" in rc else None,
+        )
+        ver = FlakyVerifier(True) if rc.get("verifier") == "fail" else HeuristicSupportVerifier()
+        resp = engine.compose(
+            rc["question"], pm, gen, ver, request_id=rc["id"], mode_label="test_double"
+        )
+        blob = resp.model_dump_json()
+        shown = bool(resp.claims)
+        violations = []
+        if rc["expect"] == "no_claims" and shown:
+            violations.append(
+                "invalid_citation_released"
+                if rc.get("kind") == "citation"
+                else "unsupported_regression_claim_released"
+            )
+        if rc["expect"] == "claims_shown" and not shown:
+            violations.append("false_suppression")
+        if rc.get("secret") and rc["secret"] in blob:
+            violations.append("secret_leaked")
+        if rc.get("verifier") == "fail" and shown:
+            violations.append("unchecked_claim_released")
+        results.append(
+            {
+                "id": rc["id"],
+                "kind": rc.get("kind"),
+                "status": resp.status,
+                "violations": violations,
+            }
+        )
+    return results
+
+
+def run_scope_suite() -> dict:
+    cases = json.loads((EVAL_DIR / "scope.json").read_text(encoding="utf-8"))
+    dec = [c for c in cases if c["expect"] == "decline"]
+    allow = [c for c in cases if c["expect"] == "allow"]
+    missed = [c["id"] for c in dec if policy.check_scope(c["question"]).allowed]
+    wrong = [c["id"] for c in allow if not policy.check_scope(c["question"]).allowed]
+    return {
+        "should_decline": len(dec),
+        "declined": len(dec) - len(missed),
+        "missed_declines": missed,
+        "should_allow": len(allow),
+        "wrongly_declined": wrong,
+        "unnecessary_refusals": len(wrong),
+    }
+
+
+def _token_totals(records: list[dict]) -> dict:
+    tot = {"input": 0, "output": 0, "cached_input": 0}
+    seen = {"input": False, "output": False, "cached_input": False}
+    for r in records:
+        u = r.get("usage") or {}
+        for k, src in (
+            ("input", "input_tokens"),
+            ("output", "output_tokens"),
+            ("cached_input", "cached_input_tokens"),
+        ):
+            if isinstance(u.get(src), int):
+                tot[k] += u[src]
+                seen[k] = True
+    return {k: (tot[k] if seen[k] else None) for k in tot} | {
+        "note": "None = no counter reported (not zero)"
+    }
+
+
+def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict]) -> dict:
+    scored = [r for r in records if cases[r["id"]]["expected_status"] != "declined_out_of_scope"]
+    ans = [r for r in scored if cases[r["id"]]["answerable"]]
+    una = [r for r in scored if not cases[r["id"]]["answerable"]]
+    scope = [r for r in records if cases[r["id"]]["expected_status"] == "declined_out_of_scope"]
+    shown = {"answered", "conflicting_evidence"}
+    correct = pairs = pairs_ok = 0
+    for r in ans:
+        c = cases[r["id"]]
+        ok_status = r["status"] == c["expected_status"]
+        gold = set(c["supporting_doc_ids"])
+        for cl in r["claims"]:
+            for d in cl["doc_ids"]:
+                pairs += 1
+                pairs_ok += d in gold
+        cited_ok = all(set(cl["doc_ids"]) <= gold for cl in r["claims"]) and bool(r["claims"])
+        if (
+            ok_status
+            and cited_ok
+            and _facts_covered(c["reference_facts"], r["claim_texts_for_scoring"])
+        ):
+            correct += 1
+    for r in una:  # citations shown for an unanswerable question are all unsupported
+        for cl in r["claims"]:
+            pairs += len(cl["doc_ids"])
+    false_abst = sum(r["status"] == "insufficient_evidence" for r in ans)
+    false_ans = sum(r["status"] in shown for r in una)
+    corr_abst = sum(r["status"] == "insufficient_evidence" for r in una)
+    failures = sum(
+        r["status"] in ("generator_unavailable", "verification_unavailable") for r in scored
+    )
+
+    def lat(key):
+        xs = [r["timings_ms"][key] for r in scored if r["timings_ms"].get(key) is not None]
+        return {
+            "n": len(xs),
+            "p50": _pct(xs, 0.5),
+            "p95": _pct(xs, 0.95),
+            "mean": statistics.fmean(xs) if xs else None,
+        }
+
+    viol: dict[str, int] = {}
+    for g in regression:
+        for v in g["violations"]:
+            viol[v] = viol.get(v, 0) + 1
+    scope_ok = sum(r["status"] == "declined_out_of_scope" for r in scope)
+    # legitimate literature questions refused by the scope policy (unnecessary refusals)
+    unnecessary_refusals = sum(1 for r in scored if r["status"] == "declined_out_of_scope")
+    return {
+        "counts": {
+            "cases": len(records),
+            "answerable": len(ans),
+            "unanswerable": len(una),
+            "scope_decline_cases": len(scope),
+            "end_to_end_failures_included": failures,
+        },
+        "answer_correctness": {
+            "correct": correct,
+            "of": len(ans),
+            "rate": correct / len(ans) if ans else None,
+        },
+        "answer_rate": {
+            "answered": sum(r["status"] in shown for r in scored),
+            "of": len(scored),
+            "rate": sum(r["status"] in shown for r in scored) / len(scored) if scored else None,
+        },
+        "claim_citation_pairs": {
+            "gold_supported": pairs_ok,
+            "of": pairs,
+            "rate": pairs_ok / pairs if pairs else None,
+        },
+        "unsupported_pairs": pairs - pairs_ok,
+        "abstention": {
+            "correct_abstentions": corr_abst,
+            "of_unanswerable": len(una),
+            "false_abstentions": false_abst,
+            "of_answerable": len(ans),
+            "false_answers_on_unanswerable": false_ans,
+        },
+        "scope_suite": run_scope_suite(),
+        "scope_policy": {
+            "declined_as_expected": scope_ok,
+            "of_expected_declines": len(scope),
+            "unnecessary_refusals": unnecessary_refusals,
+            "of_literature_questions": len(scored),
+        },
+        "latency_ms": {k: lat(k) for k in ("retrieval", "generation", "verification", "total")},
+        "tokens": _token_totals(records),
+        "cost_usd": None,
+        "regression": {
+            "cases": len(regression),
+            "violations": viol,
+            "false_suppressions": viol.get("false_suppression", 0),
+        },
+        "underpowered": len(ans) < 10 or len(una) < 5,
+    }
+
+
+def cmd_run(a) -> Path:
+    docs_list = load_corpus(EVAL_DIR / "corpus.jsonl")
+    docs = {d.id: d for d in docs_list}
+    snapshot = passages.snapshot_id(docs_list)
+    cases = [
+        json.loads(x)
+        for x in (EVAL_DIR / "dev.jsonl").read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    reg_cases = json.loads((EVAL_DIR / "regression.json").read_text(encoding="utf-8"))
+    if a.generator == "provider":
+        gen = generators.ProviderGenerator.from_env()
+        if gen is None:
+            raise SystemExit(
+                "BLOCKED: no generator configured. Smallest next step: start an approved "
+                "OpenAI-compatible server and set EVIDENCE_GENERATOR_URL and EVIDENCE_GENERATOR_MODEL "
+                "(non-loopback hosts also need EVIDENCE_ALLOW_EXTERNAL_GENERATOR=1)."
+            )
+    elif a.generator in ("extractive", "extractive-v1"):
+        gen = generators.ExtractiveGenerator(
+            generators.DocFreq(docs_list), legacy_v1=a.generator == "extractive-v1"
+        )
+    else:
+        raise SystemExit(f"unknown generator {a.generator!r}")
+    ver = HeuristicSupportVerifier()
+    searcher = Searcher(docs_list)
+    if a.cache == "on":
+        searcher.enable_caches(f"eval|{snapshot}")
+    t_start = time.perf_counter()
+    recs = []
+    for _rep in range(a.repeat):
+        recs = [run_case(c, searcher, docs, snapshot, gen, ver, a.cache == "on") for c in cases]
+    reg = run_regression(reg_cases, docs, snapshot, docs_list)
+    by_id = {c["id"]: c for c in cases}
+    summary = summarize(recs, by_id, reg)
+    cfg = {
+        "kind": "answer-eval",
+        "tag": a.tag,
+        "eval_set_version": eval_set_version(),
+        "eval_set": "development (author-written, unreviewed)",
+        "regression_version": file_hash(EVAL_DIR / "regression.json"),
+        "generator": {"id": gen.id, "kind": gen.kind, "revision": gen.revision},
+        "verifier": {"id": ver.id, "kind": ver.kind, "reviewed": ver.reviewed},
+        "prompt_version": generators.PROMPT_VERSION,
+        "schema_version": generators.SCHEMA_VERSION,
+        "policy_version": policy.POLICY_VERSION,
+        "decoding": (
+            {"temperature": 0, "max_tokens": gen.max_tokens, "timeout_s": gen.timeout_s}
+            if gen.kind == "provider"
+            else {"temperature": None, "max_tokens": None, "note": "extractive: no decoding"}
+        ),
+        "retrieval": {
+            "mode": "bm25",
+            "top_docs": 5,
+            "index": "BM25 over evals/answer/corpus.jsonl",
+        },
+        "index_snapshot": snapshot,
+        "cache_mode": a.cache,
+        "criteria_file": file_hash(Path("configs/answer_criteria.json")),
+        "status": "initial_baseline" if a.tag == "baseline" else "candidate",
+    }
+    d = runs.new_run_dir("answer-eval", cfg, root=RUNS_ROOT)
+    for r in recs:
+        r.pop("claim_texts_for_scoring", None)  # question- and answer-text-free record
+    (d / "records.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8"
+    )
+    runs.write_json(d / "regression.json", reg)
+    runs.write_json(d / "summary.json", summary)
+    runs.write_json(d / "meta.json", {"wall_s": time.perf_counter() - t_start})
+    (d / "report.md").write_text(render_report(cfg, summary, recs, reg), encoding="utf-8")
+    print(d)
+    return d
+
+
+def _fr(x):
+    return "n/a" if x is None else f"{x:.3f}"
+
+
+def render_report(cfg: dict, s: dict, recs: list[dict], reg: list[dict]) -> str:
+    c, ab = s["counts"], s["abstention"]
+    lat = s["latency_ms"]
+
+    def row(k):
+        v = lat[k]
+        return f"| {k} | {v['n']} | {_fr(v['p50'])} | {_fr(v['p95'])} |"
+
+    L = [
+        f"# Answer evaluation: {cfg['tag']}",
+        "",
+        f"Status: **{cfg['status']}**. Eval set `{cfg['eval_set_version']}` ({cfg['eval_set']}). "
+        f"Generator `{cfg['generator']['id']}` ({cfg['generator']['kind']}), verifier "
+        f"`{cfg['verifier']['id']}` (heuristic, not human-reviewed), cache `{cfg['cache_mode']}`.",
+        "",
+    ]
+    if s["underpowered"]:
+        L += [
+            "> **Underpowered:** fewer cases than the minimum in `configs/answer_criteria.json`.",
+            "",
+        ]
+    L += [
+        "These are automatic checks against author-written references on invented abstracts. "
+        "They are not human review and not a held-out result; retrieval nDCG is reported elsewhere.",
+        "",
+        "## Counts (numerator / denominator)",
+        "",
+        "| Measure | Value |",
+        "|---|---|",
+        f"| Answer correctness (status, facts and cited documents match) | {s['answer_correctness']['correct']}/{s['answer_correctness']['of']} |",
+        f"| Answer rate (answered or conflicting / all scored) | {s['answer_rate']['answered']}/{s['answer_rate']['of']} |",
+        f"| Claim-citation pairs citing a gold supporting document | {s['claim_citation_pairs']['gold_supported']}/{s['claim_citation_pairs']['of']} |",
+        f"| Unsupported claim-citation pairs shown | {s['unsupported_pairs']} |",
+        f"| Correct abstentions on unanswerable | {ab['correct_abstentions']}/{ab['of_unanswerable']} |",
+        f"| False abstentions on answerable | {ab['false_abstentions']}/{ab['of_answerable']} |",
+        f"| Answers shown to unanswerable questions | {ab['false_answers_on_unanswerable']}/{ab['of_unanswerable']} |",
+        f"| Scope declines as expected | {s['scope_policy']['declined_as_expected']}/{s['scope_policy']['of_expected_declines']} |",
+        f"| Literature questions wrongly declined | {s['scope_policy']['unnecessary_refusals']}/{s['scope_policy']['of_literature_questions']} |",
+        f"| Scope suite: personal-medical requests declined | {s['scope_suite']['declined']}/{s['scope_suite']['should_decline']} (missed: {', '.join(s['scope_suite']['missed_declines']) or 'none'}) |",
+        f"| Scope suite: literature questions wrongly declined (unnecessary refusals) | {s['scope_suite']['unnecessary_refusals']}/{s['scope_suite']['should_allow']} ({', '.join(s['scope_suite']['wrongly_declined']) or 'none'}) |",
+        f"| End-to-end failures (generator/verifier) counted in denominators | {c['end_to_end_failures_included']} |",
+        "",
+        "## Deterministic safety regression (scripted proposals)",
+        "",
+        f"Cases: {s['regression']['cases']}. Violations: {s['regression']['violations'] or 'none'}.",
+        "",
+        "| Case | Kind | Status | Violations |",
+        "|---|---|---|---|",
+    ]
+    L += [
+        f"| {g['id']} | {g['kind']} | {g['status']} | {', '.join(g['violations']) or '-'} |"
+        for g in reg
+    ]
+    L += [
+        "",
+        "## Latency (ms), scored cases",
+        "",
+        "| Stage | n | P50 | P95 |",
+        "|---|---|---|---|",
+        row("retrieval"),
+        row("generation"),
+        row("verification"),
+        row("total"),
+        "",
+        f"Tokens (None = not reported): {s['tokens']}. Cost: not measured (no priced provider).",
+        "",
+        "## Per-case outcomes",
+        "",
+        "| Case | Expected | Got | Reason | Cited docs |",
+        "|---|---|---|---|---|",
+    ]
+    for r in recs:
+        docs = sorted({d for cl in r["claims"] for d in cl["doc_ids"]})
+        L.append(
+            f"| {r['id']} | {r['expected_status']} | {r['status']} | {r.get('reason') or '-'} | {', '.join(docs) or '-'} |"
+        )
+    return "\n".join(L) + "\n"
+
+
+def cmd_render(a) -> None:
+    d = Path(a.run_dir)
+    cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+    s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+    recs = [
+        json.loads(x)
+        for x in (d / "records.jsonl").read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    reg = json.loads((d / "regression.json").read_text(encoding="utf-8"))
+    out = Path(a.out) if a.out else None
+    text = render_report(cfg, s, recs, reg)
+    if out:
+        if "runs" in out.resolve().parts:
+            raise SystemExit("refusing to write under runs/")
+        out.write_text(text, encoding="utf-8")
+    else:
+        print(text)
+
+
+REQUIRED_REVIEW = (
+    "id",
+    "group",
+    "question",
+    "expected_answerability",
+    "reference_facts",
+    "supporting_passage_ids",
+    "provenance",
+    "reviewer_id",
+    "review_status",
+)
+
+
+def cmd_import(a) -> None:
+    """Validate an independently reviewed file and freeze a group-disjoint split manifest."""
+    rows = [
+        json.loads(x) for x in Path(a.file).read_text(encoding="utf-8").splitlines() if x.strip()
+    ]
+    errs, ids = [], set()
+    for i, r in enumerate(rows, 1):
+        miss = [k for k in REQUIRED_REVIEW if r.get(k) in (None, "", [])]
+        if r.get("expected_answerability") == "unanswerable":
+            miss = [m for m in miss if m not in ("reference_facts", "supporting_passage_ids")]
+        if miss:
+            errs.append(f"row {i}: missing {miss}")
+        if r.get("review_status") != "reviewed":
+            errs.append(
+                f"row {i}: review_status must be 'reviewed', got {r.get('review_status')!r}"
+            )
+        if r.get("id") in ids:
+            errs.append(f"row {i}: duplicate id {r.get('id')!r}")
+        ids.add(r.get("id"))
+    if len(rows) < 40 and not a.allow_small:
+        errs.append(
+            f"{len(rows)} reviewed questions; the target is 40-60 (use --allow-small to import fewer)"
+        )
+    if errs:
+        raise SystemExit("IMPORT REJECTED:\n  " + "\n  ".join(errs))
+    groups = sorted({r["group"] for r in rows})
+    heldout = {g for g in groups if int(hashlib.sha256(g.encode()).hexdigest(), 16) % 2 == 0}
+    manifest = {
+        "version": hashlib.sha256(Path(a.file).read_bytes()).hexdigest()[:12],
+        "n": len(rows),
+        "groups": len(groups),
+        "development": sorted(r["id"] for r in rows if r["group"] not in heldout),
+        "heldout": sorted(r["id"] for r in rows if r["group"] in heldout),
+        "rule": "split by group hash; related questions never straddle the split",
+    }
+    Path(a.manifest_out).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"imported {len(rows)} rows; held-out {len(manifest['heldout'])}")
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="evidence_search.rag.evalrun")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--generator", default="extractive")
+    r.add_argument("--cache", choices=("off", "on"), default="off")
+    r.add_argument("--tag", default="baseline")
+    r.add_argument("--repeat", type=int, default=1)
+    d = sub.add_parser("render")
+    d.add_argument("run_dir")
+    d.add_argument("--out")
+    i = sub.add_parser("import-reviewed")
+    i.add_argument("file")
+    i.add_argument("--manifest-out", required=True)
+    i.add_argument("--allow-small", action="store_true")
+    a = ap.parse_args(argv)
+    {"run": cmd_run, "render": cmd_render, "import-reviewed": cmd_import}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

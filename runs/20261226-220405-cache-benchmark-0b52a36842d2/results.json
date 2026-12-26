@@ -1,0 +1,154 @@
+{
+  "off": {
+    "latency_ms": {
+      "all": {
+        "n": 60,
+        "p50": 1703.3918999995876,
+        "p95": 1794.4389000003866,
+        "mean": 1642.5820449999717
+      },
+      "first_occurrence": {
+        "n": 33,
+        "p50": 1702.0264000002499,
+        "p95": 1775.2479999999196
+      },
+      "repeat": {
+        "n": 27,
+        "p50": 1703.3918999995876,
+        "p95": 1800.0326999999743
+      }
+    },
+    "cache": {
+      "embedding": null,
+      "result": null
+    },
+    "errors": 0,
+    "rss_delta_mib": 130.1171875,
+    "ranking_mismatches_vs_off": 0
+  },
+  "embedding_only": {
+    "latency_ms": {
+      "all": {
+        "n": 60,
+        "p50": 1701.679100000547,
+        "p95": 1809.3890000000101,
+        "mean": 1645.1448183333166
+      },
+      "first_occurrence": {
+        "n": 33,
+        "p50": 1704.5492000006561,
+        "p95": 1802.6035999992018
+      },
+      "repeat": {
+        "n": 27,
+        "p50": 1700.9482999992542,
+        "p95": 1817.997699999978
+      }
+    },
+    "cache": {
+      "embedding": {
+        "enabled": true,
+        "entries": 33,
+        "max_size": 4096,
+        "ttl_s": 3600.0,
+        "eligible_lookups": 60,
+        "hits": 27,
+        "misses": 33,
+        "evictions": 0,
+        "expired": 0,
+        "hit_rate": 0.45
+      },
+      "result": null
+    },
+    "errors": 0,
+    "rss_delta_mib": -111.7890625,
+    "ranking_mismatches_vs_off": 0
+  },
+  "result_only": {
+    "latency_ms": {
+      "all": {
+        "n": 60,
+        "p50": 1386.0978000002433,
+        "p95": 1810.1910000004864,
+        "mean": 915.576293333379
+      },
+      "first_occurrence": {
+        "n": 33,
+        "p50": 1698.5699999995632,
+        "p95": 1815.1818999995157
+      },
+      "repeat": {
+        "n": 27,
+        "p50": 0.2325000004930189,
+        "p95": 0.3004000000146334
+      }
+    },
+    "cache": {
+      "embedding": null,
+      "result": {
+        "enabled": true,
+        "entries": 33,
+        "max_size": 4096,
+        "ttl_s": 3600.0,
+        "eligible_lookups": 60,
+        "hits": 27,
+        "misses": 33,
+        "evictions": 0,
+        "expired": 0,
+        "hit_rate": 0.45
+      }
+    },
+    "errors": 0,
+    "rss_delta_mib": -25.5625,
+    "ranking_mismatches_vs_off": 0
+  },
+  "both": {
+    "latency_ms": {
+      "all": {
+        "n": 60,
+        "p50": 1447.4372999993648,
+        "p95": 1849.6678999999858,
+        "mean": 947.9425100000299
+      },
+      "first_occurrence": {
+        "n": 33,
+        "p50": 1807.3562999998103,
+        "p95": 1857.4926999999661
+      },
+      "repeat": {
+        "n": 27,
+        "p50": 0.26840000009542564,
+        "p95": 0.4121000001759967
+      }
+    },
+    "cache": {
+      "embedding": {
+        "enabled": true,
+        "entries": 33,
+        "max_size": 4096,
+        "ttl_s": 3600.0,
+        "eligible_lookups": 33,
+        "hits": 0,
+        "misses": 33,
+        "evictions": 0,
+        "expired": 0,
+        "hit_rate": 0.0
+      },
+      "result": {
+        "enabled": true,
+        "entries": 33,
+        "max_size": 4096,
+        "ttl_s": 3600.0,
+        "eligible_lookups": 60,
+        "hits": 27,
+        "misses": 33,
+        "evictions": 0,
+        "expired": 0,
+        "hit_rate": 0.45
+      }
+    },
+    "errors": 0,
+    "rss_delta_mib": 24.0703125,
+    "ranking_mismatches_vs_off": 0
+  }
+}

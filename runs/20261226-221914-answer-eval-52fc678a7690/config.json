@@ -1,0 +1,34 @@
+{
+  "kind": "answer-eval",
+  "tag": "baseline",
+  "eval_set_version": "3010a8d2c573",
+  "eval_set": "development (author-written, unreviewed)",
+  "regression_version": "468845d76abb",
+  "generator": {
+    "id": "extractive-1",
+    "kind": "extractive",
+    "revision": "rules-1"
+  },
+  "verifier": {
+    "id": "heuristic-support-1",
+    "kind": "heuristic",
+    "reviewed": false
+  },
+  "prompt_version": "answer-prompt-1",
+  "schema_version": "answer-schema-1",
+  "policy_version": "policy-1",
+  "decoding": {
+    "temperature": null,
+    "max_tokens": null,
+    "note": "extractive: no decoding"
+  },
+  "retrieval": {
+    "mode": "bm25",
+    "top_docs": 5,
+    "index": "BM25 over evals/answer/corpus.jsonl"
+  },
+  "index_snapshot": "575177118db41dfd",
+  "cache_mode": "off",
+  "criteria_file": "844cb892424a",
+  "status": "initial_baseline"
+}

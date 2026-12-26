@@ -1,0 +1,8 @@
+{
+  "note": "Only these named sources can be ingested. approved_manifest is edited by a human reviewer, never by the ingest tool.",
+  "approved_manifest": "configs/ingest_approved.json",
+  "sources": {
+    "scifact": "artifacts/data/scifact/corpus.jsonl",
+    "quora100k": "artifacts/ingest/_sources/quora_100000.jsonl"
+  }
+}

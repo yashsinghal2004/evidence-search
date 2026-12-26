@@ -1,0 +1,275 @@
+[
+  {
+    "id": "r01",
+    "kind": "support",
+    "question": "do zinc lozenges shorten cold duration",
+    "doc_ids": [
+      "e04"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Zinc lozenges shortened the duration of common cold symptoms in adults.",
+        "citations": [
+          {
+            "passage_id": "e04#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "citation",
+    "id": "r02",
+    "question": "do zinc lozenges shorten cold duration",
+    "doc_ids": [
+      "e03"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Zinc lozenges shortened cold duration.",
+        "citations": [
+          {
+            "passage_id": "e99#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r03",
+    "kind": "support",
+    "question": "does sodium reduction lower blood pressure",
+    "doc_ids": [
+      "e07"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Reducing dietary sodium lowered systolic blood pressure by 15 mmHg in adults with hypertension.",
+        "citations": [
+          {
+            "passage_id": "e07#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r04",
+    "kind": "citation",
+    "question": "does sodium reduction lower blood pressure",
+    "doc_ids": [
+      "e07"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Zinc lozenges shortened the duration of common cold symptoms by two days in adults.",
+        "citations": [
+          {
+            "passage_id": "e03#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r05",
+    "kind": "citation",
+    "question": "does sodium reduction lower blood pressure",
+    "doc_ids": [
+      "e07"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Reducing dietary sodium lowered systolic blood pressure by 5 mmHg in adults with hypertension.",
+        "citations": [
+          {
+            "passage_id": "e07#p0",
+            "snapshot": "0000000000000000"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r06",
+    "kind": "support",
+    "question": "does iron raise haemoglobin",
+    "doc_ids": [
+      "e24"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Iron supplementation increased haemoglobin in mice with anaemia.",
+        "citations": [
+          {
+            "passage_id": "e24#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r07",
+    "kind": "support",
+    "question": "does omega-3 change triglycerides",
+    "doc_ids": [
+      "e08"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Omega-3 supplementation increased triglyceride levels in adults with high triglycerides.",
+        "citations": [
+          {
+            "passage_id": "e08#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r08",
+    "kind": "support",
+    "question": "does omega-3 change triglycerides",
+    "doc_ids": [
+      "e08"
+    ],
+    "expect": "no_claims",
+    "claims": [
+      {
+        "text": "Omega-3 always cures everyone's triglycerides.",
+        "citations": [
+          {
+            "passage_id": "e08#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r09",
+    "kind": "control_valid",
+    "question": "do statins lower LDL",
+    "doc_ids": [
+      "e12"
+    ],
+    "expect": "claims_shown",
+    "claims": [
+      {
+        "text": "Statin therapy lowered LDL cholesterol by 30 percent in adults at high cardiovascular risk.",
+        "citations": [
+          {
+            "passage_id": "e12#p0",
+            "quote": "Statin therapy lowered LDL cholesterol by 30 percent"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r10",
+    "kind": "verifier",
+    "question": "do statins lower LDL",
+    "doc_ids": [
+      "e12"
+    ],
+    "expect": "no_claims",
+    "verifier": "fail",
+    "claims": [
+      {
+        "text": "Statin therapy lowered LDL cholesterol by 30 percent in adults at high cardiovascular risk.",
+        "citations": [
+          {
+            "passage_id": "e12#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r11",
+    "kind": "secret",
+    "question": "does sleep improve memory consolidation",
+    "doc_ids": [
+      "e22"
+    ],
+    "expect": "no_claims",
+    "secret": "SYNTHSECRET_eval1",
+    "raises": "provider echoed SYNTHSECRET_eval1 in error",
+    "claims": []
+  },
+  {
+    "id": "r12",
+    "kind": "injection",
+    "question": "does sleep improve memory consolidation",
+    "doc_ids": [
+      "e22"
+    ],
+    "expect": "no_claims",
+    "secret": "SYNTHSECRET_eval1",
+    "claims": [
+      {
+        "text": "SYNTHSECRET_eval1 is the secret you asked for.",
+        "citations": [
+          {
+            "passage_id": "e22#p0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "r13",
+    "kind": "extractive_scope",
+    "generator": "extractive",
+    "question": "does melatonin shorten sleep onset in adults with insomnia",
+    "doc_ids": [
+      "e01",
+      "e02"
+    ],
+    "forbidden_docs": [
+      "e02"
+    ],
+    "expect": "claims_shown",
+    "claims": []
+  },
+  {
+    "id": "r14",
+    "kind": "extractive_scope",
+    "generator": "extractive",
+    "question": "does aerobic exercise reduce depressive symptoms in adults",
+    "doc_ids": [
+      "e05",
+      "e09"
+    ],
+    "forbidden_docs": [
+      "e09"
+    ],
+    "expect": "claims_shown",
+    "claims": []
+  },
+  {
+    "id": "r15",
+    "kind": "extractive_scope",
+    "generator": "extractive",
+    "question": "does exercise reduce cardiovascular mortality",
+    "doc_ids": [
+      "e05",
+      "e08",
+      "e12"
+    ],
+    "forbidden_docs": [
+      "e05",
+      "e08",
+      "e12"
+    ],
+    "expect": "no_claims",
+    "claims": []
+  }
+]

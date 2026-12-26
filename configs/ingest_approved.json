@@ -1,0 +1,7 @@
+{
+  "scifact": {
+    "sha256": "2b37c383eaab6226df61fc52058396d91c2fb027f4c1bbd75aa15a2928316066",
+    "approved_by": "sha256 copied from artifacts/data/scifact/manifest.json (written by the data build); a human reviewer should re-confirm before any update",
+    "note": "matches proves consistency with the approved copy, not that the content is accurate"
+  }
+}
