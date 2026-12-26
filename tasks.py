@@ -106,6 +106,11 @@ TASKS: dict[str, tuple[str, list[list[str]], str]] = {
         [mod("servebench", "run")],
         "all",
     ),
+    "check-evidence": (
+        "fail if the README results block drifts from the saved run files (model-free)",
+        [mod("evidence", "--check")],
+        "none",
+    ),
     "decision-check": (
         "validation-only paired comparisons + regression audit -> docs/decision_check.md",
         [mod("decisions")],

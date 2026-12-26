@@ -1,6 +1,6 @@
 # Dated clarifications to the historical reports
 
-The historical documents (`docs/report.md`, `docs/analysis.md`, `STATUS.md`, the frozen
+The historical documents (`docs/report.md`, `docs/analysis.md`, the frozen
 `artifacts/serving/selection_manifest.json` and run `runs/20261223-141650-final-eval-*`) are kept as written. Their
 numbers were re-derived from the saved per-query scores and match (`docs/finish_audit.md`). The points below correct
 wording that the evidence does not support.
@@ -27,3 +27,27 @@ wording that the evidence does not support.
    `docs/finish_audit.md`): permit double-release under repeated worker errors (`es_inflight` reached -4 in a reproduction),
    `tasks.py train-reranker` omitting the required `--first-stage`, UI compare requesting BM25 vs `auto` (which equals BM25),
    wheel without the UI, Docker reporting `fixture_demo=false` on the fixture corpus, hardcoded `epoch1` and Windows paths.
+
+## 2026-12-26
+
+7. **Interval display.** `docs/decision_check.md` printed the F-to-G query interval as `[+0.000, +0.045]` because endpoints were rounded to
+   three decimals; the true lower bound is +0.000454. Endpoints now print with at least five decimals (scientific notation below 1e-4),
+   verdicts are computed from unrounded values, and the report is re-rendered from the saved
+   `runs/20261224-160344-decision-check-4e44b146f98a/result.json` (`python -m evidence_search.decisions --render ... --out <temp>`).
+   The numbers did not change.
+8. **Wording withdrawn.** "Statistically indistinguishable" (README, earlier draft) overstated the result. F to G cleared only the query
+   interval; A to G (+0.0006) spans zero in both. No reliable advantage was established on this validation split, which is not evidence of
+   equivalence.
+9. **Units.** Sizes and RSS values derived from `2**20` bytes are now labelled MiB (the FAISS flat index is 153,600,045 bytes = 146 MiB,
+   previously printed as "146 MB"). JSON fields named `*_mb` in saved runs hold MiB and are not edited.
+10. **Failure-case wording.** Query 211's ranks (BM25 1, E 17, F 2, G 1) are observed from saved runs. The explanation for E's drop is a
+    hypothesis that was not tested.
+11. **CI.** The default-branch run [51748843828](https://github.com/yashsinghal2004/evidence-search/actions/runs/51748843828) belongs to
+    revision `7361209`. The README now shows a live workflow badge instead of naming a stale run.
+
+## 2026-12-27
+
+12. **Commit IDs.** The git history was rewritten to remove personal notes. Commit IDs quoted in these documents and recorded in saved
+    runs (`ce5f58e`, `7361209` and the `git_revision` fields in `runs/*/environment.json`) are the pre-rewrite IDs and no longer
+    resolve in this repository; the saved runs themselves are unchanged. The GitHub Actions runs cited above belong to those pre-rewrite
+    commits.

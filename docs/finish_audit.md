@@ -1,6 +1,6 @@
 # Finish audit (2026-12-24)
 
-Scope: the repository at `ce5f58e` plus the uncommitted work of this pass. Everything below was run on one Windows 11 laptop
+Scope: the initial published revision (`ce5f58e`, a pre-rewrite commit ID) plus the uncommitted work of this pass. Everything below was run on one Windows 11 laptop
 (i5-11260H, 15.7 GB), CPU only, offline for model work. Nothing was committed, pushed or deployed.
 
 ## Defects confirmed and fixed (each has a regression test)
