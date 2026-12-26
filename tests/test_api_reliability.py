@@ -406,3 +406,30 @@ def test_ready_when_only_a_non_bm25_variant_is_loaded(monkeypatch):
             return (await c.get("/health/ready")).status_code
 
     assert run(go()) == 200
+
+
+def test_missing_trained_artifacts_stop_startup_instead_of_serving_a_fixture(tmp_path, monkeypatch):
+    """A config naming a trained variant whose files are absent must raise at startup. Falling back
+    to the packaged fixture under a trained label would silently misreport what is being served."""
+    import json
+
+    from evidence_search.api import create_app
+
+    cfg = tmp_path / "variants.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "corpus": str(tmp_path / "no_such_corpus.jsonl"),
+                "data_version": "scifact",
+                "encoders": {},
+                "rerankers": {},
+                "variants": {"A": {"mode": "bm25", "label": "A", "fallback": []}},
+                "aliases": {},
+            }
+        )
+    )
+    monkeypatch.setenv("EVIDENCE_VARIANTS_CONFIG", str(cfg))
+    with pytest.raises((FileNotFoundError, RuntimeError, ValueError)) as e:
+        create_app()
+    assert "no_such_corpus" in str(e.value) or "not found" in str(e.value).lower()

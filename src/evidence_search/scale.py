@@ -345,7 +345,7 @@ def cmd_report(a) -> int:
         f"unit-norm float32, max_seq_length {cfg['max_seq_length']}). Inner product on identical vectors; build and batched throughput "
         f"use {cfg['threads_build_and_batch']} threads; batch-one latency uses 1 thread for both index types; faiss {cfg['faiss']}._",
         "",
-        "| index | build s | serialized MB | P50 ms | P95 ms | P99 ms | batched q/s | mean top-10 overlap with exact | sampled peak RSS MB |",
+        "| index | build s | serialized MiB | P50 ms | P95 ms | P99 ms | batched q/s | mean top-10 overlap with exact | sampled peak RSS MiB |",
         "|---|---|---|---|---|---|---|---|---|",
         f"| IndexFlatIP (exact) | {fl['build_s']:.1f} | {mb(fl['serialized_bytes'])} | {fl['p50_ms']:.2f} | {fl['p95_ms']:.2f} | {fl['p99_ms']:.2f} | {fl['batch_qps']:.0f} | 1.000 | {fl['sampled_peak_rss_mb']:.0f} |",
     ]
@@ -390,7 +390,7 @@ def cmd_report(a) -> int:
         )
     )
     L.append(
-        f"- HNSW costs {h['build_s']:.0f} s to build (vs {fl['build_s']:.1f} s) and {mb(h['serialized_bytes'])} MB on disk (vs {mb(fl['serialized_bytes'])} MB)."
+        f"- HNSW costs {h['build_s']:.0f} s to build (vs {fl['build_s']:.1f} s) and {mb(h['serialized_bytes'])} MiB on disk (vs {mb(fl['serialized_bytes'])} MiB; MiB = 2^20 bytes)."
     )
     L += [
         "- Limits: one collection, one encoder, one machine, one seed; Quora questions are short and unlike scientific abstracts; "

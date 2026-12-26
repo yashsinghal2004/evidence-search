@@ -543,6 +543,18 @@ def decide(summary: dict, quality: dict) -> dict:
     return {"rows": rows, "chosen": chosen}
 
 
+def _per_run_rows(summary: dict) -> list[str]:
+    rows = []
+    for name, s in summary.items():
+        for c in (1, 4):
+            runs = [r for k, r in sorted(s["runs"].items()) if k.startswith(f"c{c}_")]
+            if runs:
+                p95 = ", ".join(f"{r['p95_ms']:.0f}" for r in runs)
+                ok = ", ".join(str(r["n_ok"]) for r in runs)
+                rows.append(f"| {name} | {c} | {p95} | {ok} |")
+    return rows
+
+
 def cmd_report(a) -> int:
     from .metrics import evaluate
     from .pipeline import dev_data
@@ -577,7 +589,7 @@ def cmd_report(a) -> int:
         "no fallback occurred, and the returned ids equal the offline ranking of that variant.",
         "",
         "## Quality (offline, validation, same code path as serving) and latency",
-        "| variant | val nDCG@10 (fresh) | historical val nDCG@10 | P50 ms c=1 | P95 ms c=1 | P99 ms c=1 | ok req/s c=1 | P95 ms c=4 | ok req/s c=4 | n ok c=1 | cold start s | sampled peak RSS MB |",
+        "| variant | val nDCG@10 (fresh) | historical val nDCG@10 | P50 ms c=1 | P95 ms c=1 | P99 ms c=1 | ok req/s c=1 | P95 ms c=4 | ok req/s c=4 | n ok c=1 | cold start s | sampled peak RSS MiB |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, s in summary.items():
@@ -595,6 +607,23 @@ def cmd_report(a) -> int:
         "",
         "Latency columns are the median over the repeated runs of each run's percentile; "
         "'small sample' flags runs with fewer than 100 successful requests, where P95/P99 are weak estimates.",
+        "",
+        "### How to read the latency numbers",
+        "- **Aggregation:** each 60 s run yields its own P50/P95/P99 over that run's successful requests; the table shows the "
+        "median of the per-run values across the repeats (the per-run values are listed below). A P95 is not pooled across runs.",
+        "- **Concurrency:** closed-loop clients, one request in flight per client. At c=1 the server is never queued; at c=4 the "
+        f"server admits at most the configured concurrency ({cfg['server']}), so c=4 latencies include queue wait.",
+        "- **Sample counts:** A and E have thousands of successful requests per level. F and G are about 0.5 requests per second, "
+        "so each 60 s run has roughly 30-50 successes: their P95 rests on the slowest one or two requests per run and the P99 on "
+        "essentially the maximum. Treat F and G tails as indicative, not precise.",
+        "- **Same host:** the load generator ran on the machine under test, which inflates tails slightly. This is one laptop; "
+        "nothing here describes other hardware or production traffic.",
+        "- **Do not compare across experiments:** these latencies are over HTTP on validation queries. The FAISS study "
+        "measures index-only search on a different corpus and encoder; neither implies a speedup of the other.",
+        "",
+        "| variant | c | per-run P95 ms | per-run successful requests |",
+        "|---|---|---|---|",
+        *_per_run_rows(summary),
         "",
     ]
     L += [
