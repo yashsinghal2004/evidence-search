@@ -11,7 +11,7 @@ _Run `20261224-124343-serving-benchmark-219a80c173bc`. Validation split only (12
 - A response counts as a success only if status is 200, the server reports the requested variant and the expected checkpoint fingerprint, no fallback occurred, and the returned ids equal the offline ranking of that variant.
 
 ## Quality (offline, validation, same code path as serving) and latency
-| variant | val nDCG@10 (fresh) | historical val nDCG@10 | P50 ms c=1 | P95 ms c=1 | P99 ms c=1 | ok req/s c=1 | P95 ms c=4 | ok req/s c=4 | n ok c=1 | cold start s | sampled peak RSS MB |
+| variant | val nDCG@10 (fresh) | historical val nDCG@10 | P50 ms c=1 | P95 ms c=1 | P99 ms c=1 | ok req/s c=1 | P95 ms c=4 | ok req/s c=4 | n ok c=1 | cold start s | sampled peak RSS MiB |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | A | 0.7084 | 0.7084 | 7 | 13 | 18 | 133.18 | 42 | 167.19 | 24174 | 6.6 | 312 |
 | E | 0.6553 | 0.6553 | 27 | 38 | 47 | 35.46 | 109 | 46.12 | 6739 | 16.9 | 580 |
@@ -19,6 +19,24 @@ _Run `20261224-124343-serving-benchmark-219a80c173bc`. Validation split only (12
 | G | 0.7090 | 0.7090 | 1857 | 2389 | 2417 | 0.53 | 6226 | 0.73 | 96 (small sample) | 13.1 | 891 |
 
 Latency columns are the median over the repeated runs of each run's percentile; 'small sample' flags runs with fewer than 100 successful requests, where P95/P99 are weak estimates.
+
+### How to read the latency numbers
+- **Aggregation:** each 60 s run yields its own P50/P95/P99 over that run's successful requests; the table shows the median of the per-run values across the repeats (the per-run values are listed below). A P95 is not pooled across runs.
+- **Concurrency:** closed-loop clients, one request in flight per client. At c=1 the server is never queued; at c=4 the server admits at most the configured concurrency (uvicorn, 1 process per variant, MAX_CONCURRENCY=2, MAX_QUEUE=16, TIMEOUT_S=30), so c=4 latencies include queue wait.
+- **Sample counts:** A and E have thousands of successful requests per level. F and G are about 0.5 requests per second, so each 60 s run has roughly 30-50 successes: their P95 rests on the slowest one or two requests per run and the P99 on essentially the maximum. Treat F and G tails as indicative, not precise.
+- **Same host:** the load generator ran on the machine under test, which inflates tails slightly. This is one laptop; nothing here describes other hardware or production traffic.
+- **Do not compare across experiments:** these latencies are over HTTP on validation queries. The FAISS study measures index-only search on a different corpus and encoder; neither implies a speedup of the other.
+
+| variant | c | per-run P95 ms | per-run successful requests |
+|---|---|---|---|
+| A | 1 | 12, 14, 13 | 7992, 7752, 8430 |
+| A | 4 | 42, 38, 45 | 9450, 10132, 10037 |
+| E | 1 | 30, 39, 38 | 2602, 2009, 2128 |
+| E | 4 | 109, 130, 104 | 2770, 2610, 3017 |
+| F | 1 | 1943, 2186, 2393 | 34, 34, 30 |
+| F | 4 | 6644, 6229, 6573 | 46, 46, 45 |
+| G | 1 | 2389, 2408, 2257 | 32, 31, 33 |
+| G | 4 | 6226, 6225, 6327 | 48, 47, 46 |
 
 ## Failures and wrong-model responses
 | variant | requests | non-200 | fallbacks | wrong variant/fingerprint | id mismatch vs offline |
@@ -45,7 +63,7 @@ Run `runs/20261224-131356-onnx-compare-G-70886eef10ef` (121 validation queries x
 in its own process; the machine was not otherwise idle for the whole run, so latencies are indicative). Pretrained-model numbers from the
 original benchmark are not attributed to G.
 
-| backend | file size | P50 ms | P95 ms | peak RSS MB | max abs logit diff vs torch | top-10 overlap | val nDCG@10 |
+| backend | file size | P50 ms | P95 ms | peak RSS MiB | max abs logit diff vs torch | top-10 overlap | val nDCG@10 |
 |---|---|---|---|---|---|---|---|
 | PyTorch FP32 | 90.9 MB | 1798 | 2729 | 663 | 0 | 1.000 | 0.7090 |
 | ONNX FP32 | 91.0 MB | 4217 | 7618 | 1717 | 6.2e-6 | 1.000 | 0.7090 |

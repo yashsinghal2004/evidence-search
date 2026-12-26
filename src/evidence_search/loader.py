@@ -67,8 +67,15 @@ def _require(path: Path, what: str) -> Path:
 def _load_config_registry(
     corpus_path: Path, config_path: Path, only: list[str] | None, manifest_path: Path
 ) -> VariantRegistry:
-    from .dense import DenseIndex, Encoder, corpus_fingerprint, make_spec
-    from .rerank import CrossEncoder
+    _require(Path(corpus_path), "corpus")  # fail on missing data before any heavy import
+    try:
+        from .dense import DenseIndex, Encoder, corpus_fingerprint, make_spec
+        from .rerank import CrossEncoder
+    except ImportError as e:  # pragma: no cover - depends on the environment
+        raise RuntimeError(
+            f"a variants config needs the ML dependencies ({e}); "
+            'install them with: pip install -c requirements/constraints-ml.txt -e ".[ml]"'
+        ) from e
 
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
     wanted = only or list(cfg["variants"])

@@ -22,6 +22,10 @@ jobs:
       # Real-weight tests SKIP here (artifacts are not in git); -rs prints every skip reason.
       - run: pytest -q -rs
       - run: python -m evidence_search.smoke
+      - name: README results block matches the saved runs (model-free)
+        run: python -m evidence_search.evidence --check
+      - name: Re-render the paired-interval report from the saved result (model-free)
+        run: python -m evidence_search.decisions --render runs/20261224-160344-decision-check-4e44b146f98a/result.json --out "$RUNNER_TEMP/decision_check.md"
 
   wheel:
     name: wheel contents + run from outside the source tree

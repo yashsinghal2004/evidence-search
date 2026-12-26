@@ -1,50 +1,60 @@
 # Evidence Search
 
-A reproducible search engine for scientific abstracts. Type a claim, get **ranked related papers to inspect**.
-It retrieves related evidence only: it never judges whether a claim is true, and a retrieval score is not a confidence.
+[![ci](https://github.com/yashsinghal2004/evidence-search/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yashsinghal2004/evidence-search/actions/workflows/ci.yml)
 
-**Problem.** A researcher on one laptop has a claim and wants related papers within a 500 ms P95 budget. Is neural search worth its cost?
+A search engine for scientific abstracts: type a claim, get **ranked related papers to inspect**. It is retrieval only. It does
+not verify claims, judge whether they are true, or return a confidence.
 
-**Verified finding.** On the 121 held-out validation queries, BM25 (13 ms P95) is statistically indistinguishable from the best neural
-pipeline, fine-tuned reranking G (nDCG@10 0.7090 vs 0.7084), which costs 2,389 ms P95. So BM25 is the default. Proof:
-[serving_benchmark.md](docs/serving_benchmark.md) and [decision_check.md](docs/decision_check.md).
+**Use case.** A researcher on one CPU laptop wants related papers for a claim within a 500 ms P95 budget. Is neural search worth its cost?
 
-**Important limitation.** Everything is one seed, one small clustered validation split and one laptop with the load generator on the
-same host. The F-to-G gain (+0.022) has a query interval that just touches zero and a group interval that includes it, so it is not
-established. The official test set was inspected once and cannot be reused for tuning.
+**Measured decision.** BM25 stays the default. On 121 validation queries the best neural pipeline (G, a fine-tuned reranker) scored
+nDCG@10 0.7090 against BM25's 0.7084, a difference with no reliable support, at 2,389 ms P95 versus 13 ms
+([serving benchmark](docs/serving_benchmark.md), [paired comparisons](docs/decision_check.md)).
 
-**Question:** when is neural retrieval or reranking worth the extra latency and compute versus BM25?
+**Main limitation.** One training seed, a small clustered validation split that also selected the models, and one laptop that also
+generated the load. The only gain that cleared an interval (F to G, +0.0217) cleared the query-resampling interval by
++0.00045 and not the connected-group interval, so no reliable improvement was established.
 
-![Compare view: A BM25 vs E hybrid on real SciFact](docs/screenshot.png)
-*Real capture (headless Edge, 2026-12-24) of the compare view served by the real pipeline: BM25 (A) on the left, the
-fine-tuned hybrid (E) on the right, validation query. Rank-change chips, stage timings and the weights fingerprint are
-shown per column.*
+![Compare view: BM25 (A) beside the fine-tuned hybrid (E) on a SciFact validation query](docs/screenshot.png)
+*Real capture of the compare view running the real pipeline (A on the left, E on the right; validation query; headless Edge,
+2026-12-24). It shows rank changes, stage timings and each column's weights fingerprint.*
 
-## Three kinds of numbers (kept apart on purpose)
+[Quick demo](#quick-demo-no-models) · [Reviewer path](#five-minute-reviewer-path) · [Results](#results) · [Failure case](#failure-case-and-recovery) · [Architecture](#architecture) · [Scale study](docs/scale_experiment.md) · [Commands](docs/setup.md) · [Evidence](#evidence)
 
-BEIR SciFact, 5,183 abstracts, one CPU laptop (i5-11260H, 6 cores), single seed.
+## Results
 
-| system | **historical test nDCG@10** (300 q, scored once) | **validation nDCG@10** (121 q, used for selection) | **measured serving P95, c=1** (validation queries, HTTP) |
-|---|---|---|---|
-| A BM25 | 0.6708 | 0.7084 | 13 ms |
-| E hybrid (BM25 + fine-tuned MiniLM) | 0.6988 (+0.028, 95% CI [+0.003, +0.051]) | 0.6553 | 38 ms |
-| F E + pretrained cross-encoder, top 20 | 0.7005 | 0.6873 | 2,186 ms |
-| G E + fine-tuned cross-encoder, top 20 | 0.7233 (+0.053, [+0.023, +0.082]) | 0.7090 | 2,389 ms |
+Everything below is generated from saved run files; `python -m evidence_search.evidence --check` fails if this block drifts from them.
 
-* Test column: historical, from `runs/20261223-141650-final-eval-*`, untouched. Validation column: recomputed offline in the
-  new serving benchmark and equal to the historical values to four decimals. Latency column: new, from
-  [docs/serving_benchmark.md](docs/serving_benchmark.md) (separate server process per variant, 3 x 60 s runs; F and G have only
-  about 100 successful requests per concurrency level, so their tails are weak estimates).
-* **Frozen decision (validation + latency rule): BM25.** It is the historical auto choice and is unchanged. Re-applying the
-  same rule to the new measurements also selects A (F and G exceed the 500 ms budget at 2.2 s and 2.4 s).
-* On validation G ties BM25 (0.7090 vs 0.7084) and on test it was ahead, but at about 180x BM25's latency. Validation and test
-  disagree on E; see [docs/analysis.md](docs/analysis.md). The test set has been inspected, so further tuning needs new data.
-* No claim here concerns production traffic or users. Earlier wording about G and the latency budget is corrected in
-  [docs/clarifications.md](docs/clarifications.md).
+<!-- evidence:start -->
+| variant | historical **test** nDCG@10 (300 queries) | **validation** nDCG@10 (121 queries) | HTTP P95, concurrency 1 (ms) | successful requests behind that P95 |
+|---|---|---|---|---|
+| **A** BM25 | 0.6708 | 0.7084 | 13 | 24,174 over 3 runs |
+| **E** BM25 + fine-tuned dense (RRF) | 0.6988 | 0.6553 | 38 | 6,739 over 3 runs |
+| **F** E + pretrained cross-encoder (top 20) | 0.7005 | 0.6873 | 2,186 | 98 over 3 runs |
+| **G** E + fine-tuned cross-encoder (top 20) | 0.7233 | 0.7090 | 2,389 | 96 over 3 runs |
 
-## Try it
+Sources: test = `runs/20261223-141650-final-eval-89499e7eaef6` (historical aggregate, scored once, unchanged); validation = `runs/20261224-160344-decision-check-4e44b146f98a`; latency = `runs/20261224-124343-serving-benchmark-219a80c173bc` (median of the per-run P95 over 3 x 60 s runs, one server process per variant, load generator on the same laptop).
 
-Offline fixture demo (14 invented abstracts, BM25 only, no downloads; labelled as such in the UI):
+**Index-only scale study** (not SciFact, not an API latency): `runs/20261224-scale-test-100k`.
+
+| 100,000 Quora questions, 1,000 separate query texts | batch-one P50 (ms) | mean top-10 overlap with exact | build (s) | serialized (MiB) |
+|---|---|---|---|---|
+| FAISS IndexFlatIP (exact) | 16.41 | 1.000 | 0.1 | 146 |
+| FAISS HNSW, M=32, efConstruction=200, efSearch=64 | 0.56 | 0.997 | 41.4 | 172 |
+
+Query encoding (MiniLM, batch of one) is paid separately: P50 11.8 ms. MiB = 2^20 bytes. Overlap measures agreement with exact search, not relevance.
+<!-- evidence:end -->
+
+**Why two quality columns.** The 300-query *test* column answers "how did the frozen choices do once on official held-out data"
+(scored once, historical, never used to pick anything). The 121-query *validation* column is what the selection used, so it answers
+"which variant was chosen and why", and it is optimistic by construction. Their rankings disagree (E is worse than BM25 on
+validation and better on test), which is why neither is read as a general claim. Latency comes from a third, separate measurement.
+G's HTTP latency was unmeasured in the original decision; the 2,389 ms figure is new. Corrections to earlier wording:
+[clarifications](docs/clarifications.md). Nothing here describes production traffic or other hardware.
+
+## Quick demo (no models)
+
+A 14-document invented fixture, BM25 only, no downloads. The page says OFFLINE FIXTURE DEMO and Compare refuses identical pipelines.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -c requirements/constraints-light.txt -e ".[dev]"
@@ -55,27 +65,37 @@ py -3.12 -m venv .venv
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -c requirements/constraints-light.txt -e ".[dev]" && python tasks.py smoke && python tasks.py serve
 ```
-Real pipelines (A, B, D1, E, F, G) with the Compare view: `pip install -c requirements/constraints-ml.txt -e ".[dev,ml,onnx,bench]"`,
-`python tasks.py fetch-models`, build or restore the artifacts (`python tasks.py doctor` lists what is missing and the command
-that creates it), then `python tasks.py serve-scifact`. Docker: `docker build --target lite .` (offline demo) or `--target ml`
-with models and indexes mounted read-only. Full instructions: [docs/setup.md](docs/setup.md), [docs/deploy.md](docs/deploy.md).
 
-## Reviewer checklist (under five minutes, no models needed)
-1. `python tasks.py smoke` prints `smoke: OK [offline fixture]` (14 invented abstracts, hand-derived expected rankings).
-2. `python tasks.py serve`, open http://127.0.0.1:8000: the page says OFFLINE FIXTURE DEMO; Compare refuses identical pipelines.
-3. `python -m evidence_search.selfcheck --spawn` passes 15 HTTP checks (UI, examples, report, health, metrics, search, a clean 503).
-4. Read [serving_benchmark.md](docs/serving_benchmark.md): table, failure counts, selection rule; then
-   [decision_check.md](docs/decision_check.md): paired intervals and the failure case.
-5. With the real artifacts: `python tasks.py serve-scifact`, Compare A vs E on the first example (live inference, not a recording).
-The screenshot above is a real capture of that last step. `tasks.py doctor` says what is missing when artifacts are absent.
+## Real SciFact setup (needs models and indexes)
+```bash
+pip install -c requirements/constraints-ml.txt -e ".[dev,ml,onnx,bench]"
+python tasks.py fetch-models      # public base models at pinned revisions, sha256-verified
+python tasks.py doctor            # lists missing artifacts and the command that creates each
+python tasks.py serve-scifact     # variants A, B, D1, E, F, G; refuses mismatched weights or indexes
+```
+Training, benchmarks and the scale study: [docs/setup.md](docs/setup.md). Docker (`lite` offline demo, `ml` with read-only
+mounts): [docs/deploy.md](docs/deploy.md). A missing or mismatched model stops startup with an error; the server never falls
+back to the fixture under a trained label.
+
+## Five-minute reviewer path
+1. `python tasks.py smoke` prints `smoke: OK [offline fixture]`.
+2. `python -m evidence_search.selfcheck --spawn` passes the HTTP checks (UI, examples, report, health, metrics, search, a clean 503).
+3. `python -m evidence_search.evidence --check` confirms the results block above matches the saved runs.
+4. `python -m evidence_search.decisions --render runs/20261224-160344-decision-check-4e44b146f98a/result.json --out <temp file>`
+   re-renders the paired-interval report without loading any model.
+5. Read [decision_check.md](docs/decision_check.md), then [serving_benchmark.md](docs/serving_benchmark.md).
+6. With the real artifacts: `python tasks.py serve-scifact` and Compare A against E on an example (live inference).
 
 ## Failure case and recovery
-*Failure:* validation query 211, "COPI coatmer is involved in viral replication." BM25 ranks the one relevant paper first (rare token
-"COPI"); the trained hybrid ranks it 17th because the dense side prefers generic viral-replication papers (decision_check.md).
-*Operational failure:* with `EVIDENCE_ENABLE_ADMIN=1` the drill injects 40 worker exceptions and an unavailable mode: explicit
+*Ranking failure.* Validation query 211, "COPI coatmer is involved in viral replication." The one relevant paper is BM25 rank 1 and
+E rank 17 (still inside E's top 100), so nDCG@10 drops from 1.0 to 0; G, which reranks E's top 20, puts it first. The ranks are
+observed in saved runs and pinned by a test; the explanation (dense similarity favouring generic viral-replication papers over the
+rare token) is a hypothesis ([decision_check.md](docs/decision_check.md)).
+*Serving failure.* With `EVIDENCE_ENABLE_ADMIN=1` the local drill injects 40 worker exceptions and an unavailable mode: explicit
 requests get 503, `auto` falls back visibly, `es_inflight` returns to 0 and readiness stays 200.
-*Bad model bundle:* a config whose weights pin or index does not match refuses to start (no traffic). Rolling back means starting with the
-previous config; see [deploy.md](docs/deploy.md#rollback).
+*Bad model bundle.* A config whose weights pin or index does not match refuses to start, so no request is served from it. Rolling back
+means starting with the previous config ([deploy.md](docs/deploy.md#rollback)). The test of this runs in-process against real weights;
+it is not a live deployment.
 
 ## Architecture
 
@@ -109,10 +129,18 @@ stops being enough.
 | corrections to earlier wording | [docs/clarifications.md](docs/clarifications.md) |
 | change-by-change paired comparisons, regression audit | [docs/decision_check.md](docs/decision_check.md) |
 | engineering decision record | [docs/decision_record.md](docs/decision_record.md) |
-| audit of this release | [docs/finish_audit.md](docs/finish_audit.md) |
-| CI | [run 51300566034](https://github.com/yashsinghal2004/evidence-search/actions/runs/51300566034) passed for revision `ce5f58e` only; the workflow has changed since and has not run on newer commits |
+| design notes (split, negatives, fusion, overload) | [docs/design_notes.md](docs/design_notes.md) |
+| optional second-seed protocol (not run) | [docs/second_seed_protocol.md](docs/second_seed_protocol.md) |
+| audit of the previous release pass | [docs/finish_audit.md](docs/finish_audit.md) |
 
 ## Limitations
 Small, clustered validation split; one seed; laptop hardware with the load generator on the same host; the official test set was
 inspected once; D1 epoch 3 never ran (interrupted); SciFact judgments are sparse, so unjudged relevant papers count as misses;
 the screenshot and examples come from the validation split; no live deployment exists.
+
+## Continuous integration
+Pushes and pull requests run lint, the unit and HTTP tests, the offline smoke test, a wheel build checked from an empty directory, a Docker
+`lite` smoke test and a Docker `ml` build. The badge above is the live status of the default branch. A green image build does not show that neural
+inference works: real-weight tests (`tests/test_variants_real.py`, `REQUIRE_REAL_ARTIFACTS=1`) run only in the manual `real-model` job on a
+self-hosted runner that has the artifacts, and locally. For reference, [run 51748843828](https://github.com/yashsinghal2004/evidence-search/actions/runs/51748843828)
+passed for revision `7361209` on `main`. CI results for later commits are shown only when they have been pushed and have run.

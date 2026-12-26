@@ -61,6 +61,7 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.ruff.lint.per-file-ignores]
 "src/evidence_search/final_eval.py" = ["E501"]  # wide result table formatting
 "src/evidence_search/servebench.py" = ["E501"]
-"src/evidence_search/decisions.py" = ["E501"]  # wide report tables / long format strings
+"src/evidence_search/decisions.py" = ["E501"]
+"src/evidence_search/evidence.py" = ["E501"]  # wide report tables / long format strings
 "src/evidence_search/selfcheck.py" = ["E501"]
 "src/evidence_search/scale.py" = ["E501"]
