@@ -106,6 +106,31 @@ TASKS: dict[str, tuple[str, list[list[str]], str]] = {
         [mod("servebench", "run")],
         "all",
     ),
+    "demo": (
+        "offline answer demo: supported answer, abstention, verifier outage (no model, no network)",
+        [mod("demo")],
+        "none",
+    ),
+    "answer-eval": (
+        "answer evaluation on the development set -> new runs/ directory (extractive, offline)",
+        [mod("rag.evalrun", "run")],
+        "all",
+    ),
+    "answer-compare": (
+        "pass / fail / insufficient_evidence between two answer-eval runs (--baseline --candidate)",
+        [mod("rag.compare")],
+        "all",
+    ),
+    "cache-bench": (
+        "cache experiment on the real models, validation queries (pass --variant E --n 200)",
+        [mod("cachebench")],
+        "all",
+    ),
+    "ingest-bench": (
+        "ingestion experiment (pass --name --source [--limit] [--encoder])",
+        [mod("ingestbench")],
+        "all",
+    ),
     "check-evidence": (
         "fail if the README results block drifts from the saved run files (model-free)",
         [mod("evidence", "--check")],

@@ -1,0 +1,89 @@
+{
+  "verdict": "pass",
+  "reason": "all checks within tolerance",
+  "baseline": "runs\\20261226-221914-answer-eval-52fc678a7690",
+  "candidate": "runs\\20261226-221921-answer-eval-e4687d5bda72",
+  "checks": [
+    {
+      "check": "deterministic_safety",
+      "ok": true,
+      "detail": "no violations"
+    },
+    {
+      "check": "minimum_samples",
+      "ok": true,
+      "detail": {
+        "answerable": 19,
+        "unanswerable": 8,
+        "latency_samples": 27
+      }
+    },
+    {
+      "check": "comparable_runs",
+      "ok": true,
+      "detail": {
+        "eval_set": [
+          "3010a8d2c573",
+          "3010a8d2c573"
+        ],
+        "index": [
+          "575177118db41dfd",
+          "575177118db41dfd"
+        ]
+      }
+    },
+    {
+      "check": "answer_correctness",
+      "ok": true,
+      "detail": {
+        "baseline": 0.7895,
+        "candidate": 1.0,
+        "allowed_worsening": 0.05
+      }
+    },
+    {
+      "check": "citation_support",
+      "ok": true,
+      "detail": {
+        "baseline": 0.7778,
+        "candidate": 1.0,
+        "allowed_worsening": 0.02
+      }
+    },
+    {
+      "check": "false_abstention",
+      "ok": true,
+      "detail": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "allowed_worsening": 0.05
+      }
+    },
+    {
+      "check": "false_answer",
+      "ok": true,
+      "detail": {
+        "baseline": 0.125,
+        "candidate": 0.0,
+        "allowed_worsening": 0.0
+      }
+    },
+    {
+      "check": "p95_total_latency",
+      "ok": true,
+      "detail": {
+        "baseline_ms": 1.97,
+        "candidate_ms": 1.616,
+        "ratio_max": 1.25,
+        "abs_floor_ms": 5.0
+      }
+    },
+    {
+      "check": "cost",
+      "ok": true,
+      "detail": "not measured (no priced provider); not counted"
+    }
+  ],
+  "evidence_level": "development",
+  "evidence_note": "development-set evidence: not a held-out result and not human-reviewed"
+}

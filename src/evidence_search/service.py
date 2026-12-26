@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 from .bm25 import BM25Index
+from .cache import BoundedCache, make_key
 from .fusion import RRF_K, rrf
 from .types import Document, SearchResult, make_snippet, validate_query, validate_top_k
 
@@ -42,6 +43,25 @@ class Searcher:
         self.dense, self.encoder = dense, encoder
         self.reranker, self.rerank_depth = reranker, rerank_depth
         self.reranker_enabled = True  # runtime switch used by failure drills
+        # optional exact-match caches; None = off (the default, so evaluation is never affected)
+        self.embed_cache: BoundedCache | None = None
+        self.result_cache: BoundedCache | None = None
+        self.cache_scope = ""
+
+    def enable_caches(self, scope: str, embed_size=1024, result_size=1024, ttl_s=600.0, clock=None):
+        kw = {"clock": clock} if clock else {}
+        self.embed_cache = BoundedCache(embed_size, ttl_s, **kw)
+        self.result_cache = BoundedCache(result_size, ttl_s, **kw)
+        self.cache_scope = scope
+
+    def disable_caches(self) -> None:
+        self.embed_cache = self.result_cache = None
+
+    def cache_stats(self) -> dict:
+        return {
+            "embedding": self.embed_cache.stats() if self.embed_cache else None,
+            "result": self.result_cache.stats() if self.result_cache else None,
+        }
 
     @property
     def available_modes(self) -> set[str]:
@@ -67,7 +87,21 @@ class Searcher:
             timings["bm25"] = (time.perf_counter() - t) * 1000
         if mode in ("dense", "hybrid"):
             t = time.perf_counter()
-            qv = self.encoder.encode([query])[0]
+            qv = None
+            ekey = None
+            if self.embed_cache is not None:
+                ekey = make_key("emb", self.cache_scope, query)
+                hit, qv = self.embed_cache.get(ekey)
+                timings["cache_lookup"] = (
+                    timings.get("cache_lookup", 0.0) + (time.perf_counter() - t) * 1000
+                )
+                if not hit:
+                    qv = None
+            if qv is None:
+                t = time.perf_counter()
+                qv = self.encoder.encode([query])[0]
+                if ekey is not None:
+                    self.embed_cache.put(ekey, qv)
             timings["encode"] = (time.perf_counter() - t) * 1000
             t = time.perf_counter()
             stages["dense"] = self.dense.search_vec(
@@ -125,7 +159,18 @@ class Searcher:
     def search(self, query: str, top_k: int = 10, mode: str = "bm25") -> SearchOutput:
         query = validate_query(query)
         top_k = validate_top_k(top_k)
+        rkey = None
+        if self.result_cache is not None:
+            t = time.perf_counter()
+            rkey = make_key("res", self.cache_scope, mode, top_k, query)
+            hit, cached = self.result_cache.get(rkey)
+            if hit:
+                cached.timings_ms = {"cache_lookup": (time.perf_counter() - t) * 1000}
+                return cached
+            lookup_ms = (time.perf_counter() - t) * 1000
         rows, timings = self.rank(query, mode, top_k)
+        if rkey is not None:
+            timings["cache_lookup"] = timings.get("cache_lookup", 0.0) + lookup_ms
         results = []
         for rank, r in enumerate(rows[:top_k], 1):
             doc = self.docs[r["id"]]
@@ -139,4 +184,7 @@ class Searcher:
                     source_ranks=r["source_ranks"],
                 )
             )
-        return SearchOutput(pipeline=mode, results=results, timings_ms=timings)
+        out = SearchOutput(pipeline=mode, results=results, timings_ms=timings)
+        if rkey is not None:
+            self.result_cache.put(rkey, out)
+        return out

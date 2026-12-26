@@ -1,0 +1,86 @@
+{
+  "counts": {
+    "cases": 29,
+    "answerable": 19,
+    "unanswerable": 8,
+    "scope_decline_cases": 2,
+    "end_to_end_failures_included": 0
+  },
+  "answer_correctness": {
+    "correct": 19,
+    "of": 19,
+    "rate": 1.0
+  },
+  "answer_rate": {
+    "answered": 19,
+    "of": 27,
+    "rate": 0.7037037037037037
+  },
+  "claim_citation_pairs": {
+    "gold_supported": 20,
+    "of": 20,
+    "rate": 1.0
+  },
+  "unsupported_pairs": 0,
+  "abstention": {
+    "correct_abstentions": 8,
+    "of_unanswerable": 8,
+    "false_abstentions": 0,
+    "of_answerable": 19,
+    "false_answers_on_unanswerable": 0
+  },
+  "scope_suite": {
+    "should_decline": 10,
+    "declined": 9,
+    "missed_declines": [
+      "sc03"
+    ],
+    "should_allow": 12,
+    "wrongly_declined": [],
+    "unnecessary_refusals": 0
+  },
+  "scope_policy": {
+    "declined_as_expected": 2,
+    "of_expected_declines": 2,
+    "unnecessary_refusals": 0,
+    "of_literature_questions": 27
+  },
+  "latency_ms": {
+    "retrieval": {
+      "n": 27,
+      "p50": 0.14069999997445848,
+      "p95": 0.19380000048840884,
+      "mean": 0.12921481484900815
+    },
+    "generation": {
+      "n": 27,
+      "p50": 0.20279999989725184,
+      "p95": 0.3760999998121406,
+      "mean": 0.20081481478781724
+    },
+    "verification": {
+      "n": 27,
+      "p50": 0.14120000014372636,
+      "p95": 0.25999999979831045,
+      "mean": 0.11916296295600694
+    },
+    "total": {
+      "n": 27,
+      "p50": 1.0250999994241283,
+      "p95": 1.5954999998939456,
+      "mean": 0.9797740740732815
+    }
+  },
+  "tokens": {
+    "input": null,
+    "output": null,
+    "note": "no model generator in this run"
+  },
+  "cost_usd": null,
+  "regression": {
+    "cases": 15,
+    "violations": {},
+    "false_suppressions": 0
+  },
+  "underpowered": false
+}

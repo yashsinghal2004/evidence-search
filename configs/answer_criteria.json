@@ -1,0 +1,33 @@
+{
+  "version": "answer-criteria-1",
+  "frozen_before_measuring": "2026-12-27",
+  "baseline_label": "extractive-uncached",
+  "note": "Thresholds are decision rules fixed in advance, not predictions. Each has a stated reason. Retrieval quality (nDCG) is judged elsewhere (docs/decision_record.md) and is not part of this file.",
+  "deterministic_safety": {
+    "must_be_zero": [
+      "invalid_citation_released",
+      "unsupported_regression_claim_released",
+      "secret_leaked",
+      "unchecked_claim_released",
+      "disabled_provider_called",
+      "wrong_scope_claim_released"
+    ],
+    "reason": "These are invariants, not trade-offs: any violation blocks release regardless of quality."
+  },
+  "minimum_samples": {
+    "answerable_cases": 10,
+    "unanswerable_cases": 5,
+    "latency_samples": 20,
+    "reason": "Below these counts a rate moves by 10 points or more when one case flips, so a comparison would mostly measure noise."
+  },
+  "tolerances": {
+    "answer_correctness_drop_abs": 0.05,
+    "citation_support_drop_abs": 0.02,
+    "false_abstention_increase_abs": 0.05,
+    "false_answer_increase_abs": 0.0,
+    "p95_latency_ratio_max": 1.25,
+    "cost_increase_ratio_max": null,
+    "reason": "Correctness and false abstention allow 5 points (about one case in 20). Supported citations allow 2 points because a cited claim that is not supported is the failure users are least able to see. Wrong answers to unanswerable questions allow no increase. Latency may grow 25 percent before the change counts as a regression. Cost is compared only when a priced provider and a bill exist; otherwise it is reported as not measured. A latency increase smaller than 5 ms absolute is ignored because in-memory work at that scale is dominated by timer and scheduler noise.",
+    "p95_latency_abs_floor_ms": 5.0
+  }
+}

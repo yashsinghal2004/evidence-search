@@ -25,6 +25,9 @@ def run() -> int:
             f"{'PASS' if ok else 'FAIL'} {q['id']} ({q['kind']}): got={got} "
             f"expected={expected[q['id']]}"
         )
+    from .demo import run as demo_run
+
+    failures += demo_run()
     print("smoke:", "OK" if not failures else f"{failures} FAILED", "[offline fixture]")
     return 1 if failures else 0
 

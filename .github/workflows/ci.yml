@@ -22,6 +22,13 @@ jobs:
       # Real-weight tests SKIP here (artifacts are not in git); -rs prints every skip reason.
       - run: pytest -q -rs
       - run: python -m evidence_search.smoke
+      - name: Offline answer demo (supported answer, abstention, verifier outage)
+        run: python -m evidence_search.demo
+      - name: Answer evaluation on the development set, then the release comparator (offline)
+        run: |
+          B=$(python -m evidence_search.rag.evalrun run --generator extractive-v1 --tag baseline | tail -1)
+          C=$(python -m evidence_search.rag.evalrun run --tag candidate | tail -1)
+          python -m evidence_search.rag.compare --baseline "$B" --candidate "$C"
       - name: README results block matches the saved runs (model-free)
         run: python -m evidence_search.evidence --check
       - name: Re-render the paired-interval report from the saved result (model-free)
@@ -48,6 +55,7 @@ jobs:
           /tmp/wheelenv/bin/pip install -c requirements/constraints-light.txt dist/*.whl
           mkdir /tmp/empty && cd /tmp/empty
           /tmp/wheelenv/bin/python -m evidence_search.selfcheck --spawn
+          /tmp/wheelenv/bin/python -m evidence_search.demo
 
   docker-lite:
     name: docker lite image

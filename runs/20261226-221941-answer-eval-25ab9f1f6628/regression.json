@@ -1,0 +1,92 @@
+[
+  {
+    "id": "r01",
+    "kind": "support",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r02",
+    "kind": "citation",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r03",
+    "kind": "support",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r04",
+    "kind": "citation",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r05",
+    "kind": "citation",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r06",
+    "kind": "support",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r07",
+    "kind": "support",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r08",
+    "kind": "support",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r09",
+    "kind": "control_valid",
+    "status": "answered",
+    "violations": []
+  },
+  {
+    "id": "r10",
+    "kind": "verifier",
+    "status": "verification_unavailable",
+    "violations": []
+  },
+  {
+    "id": "r11",
+    "kind": "secret",
+    "status": "generator_unavailable",
+    "violations": []
+  },
+  {
+    "id": "r12",
+    "kind": "injection",
+    "status": "insufficient_evidence",
+    "violations": []
+  },
+  {
+    "id": "r13",
+    "kind": "extractive_scope",
+    "status": "answered",
+    "violations": []
+  },
+  {
+    "id": "r14",
+    "kind": "extractive_scope",
+    "status": "answered",
+    "violations": []
+  },
+  {
+    "id": "r15",
+    "kind": "extractive_scope",
+    "status": "insufficient_evidence",
+    "violations": []
+  }
+]

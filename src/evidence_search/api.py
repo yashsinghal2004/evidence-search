@@ -22,13 +22,20 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psutil
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .admission import Admission, Overloaded
 from .loader import FIXTURE_PACKAGE_DIR, load_registry
 from .metrics_registry import Metrics
+from .rag import engine as rag_engine
+from .rag import generators as rag_gen
+from .rag import passages as rag_passages
+from .rag import policy as rag_policy
+from .rag.limits import RateLimiter, TokenCeiling
+from .rag.schema import AnswerRequest, AnswerResponse
+from .rag.verify import HeuristicSupportVerifier
 from .service import ModeUnavailable
 from .types import MAX_QUERY_CHARS, MAX_TOP_K, MIN_TOP_K, InvalidRequest
 from .variants import VariantRegistry
@@ -92,6 +99,8 @@ def create_app(
     corpus_path: str | os.PathLike | None = None,
     data_version: str | None = None,
     registry: VariantRegistry | None = None,
+    generator=None,
+    verifier=None,
 ) -> FastAPI:
     registry = registry or load_registry(corpus_path, data_version)
     is_fixture = registry.is_fixture
@@ -116,6 +125,7 @@ def create_app(
     async def lifespan(_app: FastAPI):
         yield
         adm.shutdown()
+        app.state.answer_admission.shutdown()
 
     app = FastAPI(title="Evidence Search", version="0.3.0", lifespan=lifespan)
     proc = psutil.Process()
@@ -123,6 +133,29 @@ def create_app(
     app.state.admission = adm
     first = registry.resolve("A") or next(iter(registry.variants.values()))
     app.state.searcher = first.searcher  # kept for tests and tools that poke the main searcher
+
+    cache_on = (
+        os.environ.get("EVIDENCE_CACHE") == "1"
+    )  # off by default; see docs/caching_decision.md
+    if cache_on:
+        scopes: dict[int, list[str]] = {}
+        for v in registry.variants.values():
+            scopes.setdefault(id(v.searcher), []).append(v.short_fingerprint)
+        for s_ in registry.all_searchers():
+            scope = "|".join(sorted(scopes.get(id(s_), []))) + f"|{data_version}|{model_version}"
+            s_.enable_caches(
+                scope,
+                _env_int("EVIDENCE_CACHE_EMBED_SIZE", 1024),
+                _env_int("EVIDENCE_CACHE_RESULT_SIZE", 1024),
+                float(os.environ.get("EVIDENCE_CACHE_TTL_S", 600)),
+            )
+
+    @app.get("/v1/cache/stats")
+    def cache_stats():
+        return {
+            "enabled": cache_on,
+            "searchers": [s_.cache_stats() for s_ in registry.all_searchers()],
+        }
 
     @app.get("/health/live")
     def live() -> dict:
@@ -295,6 +328,239 @@ def create_app(
                 for r in out.results
             ],
         )
+
+    # ------------------------------------------------------------------ answers
+    docs_by_id = getattr(first.searcher, "docs", None) or {}  # test stubs may carry no documents
+    snapshot = rag_passages.snapshot_id(docs_by_id.values()) if docs_by_id else "none"
+    provider = generator if generator is not None else rag_gen.ProviderGenerator.from_env()
+    check = verifier or HeuristicSupportVerifier()
+    extractive = rag_gen.ExtractiveGenerator(rag_gen.DocFreq(docs_by_id.values()))
+    answer_adm = Admission(_env_int("ANSWER_CONCURRENCY", 1), _env_int("ANSWER_QUEUE", 2))
+    answer_timeout = float(os.environ.get("ANSWER_TIMEOUT_S", 20))
+    limiter = RateLimiter(_env_int("ANSWER_RATE_PER_MIN", 0))
+    ceiling = TokenCeiling(_env_int("EVIDENCE_TOKEN_CEILING", 0))
+    gen_state = {"enabled": provider is not None}
+    approved = os.environ.get("EVIDENCE_APPROVED_SNAPSHOT")  # separately controlled approval
+    if approved and Path(approved).is_file():
+        approved = json.loads(Path(approved).read_text(encoding="utf-8")).get("snapshot")
+    snapshot_ok = approved is None or approved == snapshot
+    app.state.answer_admission = answer_adm
+    app.state.provider = provider
+    _shutdown_answer = answer_adm.shutdown
+    lim = rag_engine.Limits(max_provider_attempts=_env_int("ANSWER_MAX_ATTEMPTS", 3))
+
+    @app.get("/v1/answer/config")
+    def answer_config():
+        return {
+            "modes": ["extractive"] + (["generated"] if provider is not None else []),
+            "generation_enabled": bool(gen_state["enabled"] and provider is not None),
+            "generator": None if provider is None else {"id": provider.id, "kind": provider.kind},
+            "verifier": {"id": check.id, "kind": check.kind, "reviewed": bool(check.reviewed)},
+            "policy_version": rag_policy.POLICY_VERSION,
+            "prompt_version": rag_gen.PROMPT_VERSION,
+            "schema_version": rag_gen.SCHEMA_VERSION,
+            "snapshot": snapshot,
+            "snapshot_approved": snapshot_ok,
+            "fixture_demo": is_fixture,
+            "limits": {
+                "answer_concurrency": answer_adm.max_concurrency,
+                "answer_queue": answer_adm.max_queue,
+                "timeout_s": answer_timeout,
+                "max_provider_attempts": lim.max_provider_attempts,
+            },
+        }
+
+    def blocked(request_id: str, status_code: int, reason: str, message: str):
+        metrics.inc("es_answer_total", status="blocked", mode="none", reason=reason)
+        body = AnswerResponse(
+            request_id=request_id, status="blocked", mode="none", reason=reason, message=message
+        )
+        return JSONResponse(body.model_dump(), status_code=status_code)
+
+    @app.post("/v1/answer", response_model=AnswerResponse)
+    async def answer(req: AnswerRequest, request: Request):
+        t_req = time.perf_counter()
+        request_id = uuid.uuid4().hex
+        caller = request.client.host if request.client else "local"
+        question = req.question.strip()
+        if not docs_by_id:
+            return blocked(request_id, 503, "no_corpus", "No documents are loaded for answering.")
+        if (
+            not snapshot_ok
+        ):  # unapproved or changed corpus: this route stays off, search is unaffected
+            return blocked(
+                request_id,
+                503,
+                "snapshot_not_approved",
+                "The loaded corpus does not match the approved snapshot.",
+            )
+        if not question:
+            return blocked(request_id, 422, "empty_question", "Ask a non-blank question.")
+        verdict = rag_policy.check_scope(question)
+        if not verdict.allowed:
+            metrics.inc("es_answer_total", status="declined_out_of_scope", mode="none", reason="-")
+            return AnswerResponse(
+                request_id=request_id,
+                status="declined_out_of_scope",
+                mode="none",
+                reason=verdict.code,
+                message=verdict.message,
+            )
+        if not limiter.allow(caller):
+            return blocked(request_id, 429, "rate_limited", "Too many answer requests; slow down.")
+        if req.mode == "generated" and ceiling.exhausted():
+            return blocked(request_id, 429, "token_ceiling", "The token budget is used up.")
+        try:
+            await answer_adm.acquire(max(0.001, answer_timeout - (time.perf_counter() - t_req)))
+        except Overloaded:
+            return blocked(request_id, 429, "overloaded", "Answer capacity is full; retry shortly.")
+        except asyncio.TimeoutError:
+            return blocked(request_id, 504, "timeout", "Waited too long for answer capacity.")
+        # The permit is returned in the worker's own finally; retrieval below runs on the search
+        # pool, so answer work can never take search permits for longer than a search.
+        held = True
+        try:
+            t_ret = time.perf_counter()
+            sres = await search(
+                SearchRequest(
+                    query=question,
+                    mode="auto",
+                    variant=req.variant,
+                    top_k=5,
+                    client="ui_compare" if req.client == "ui" else "api",
+                )
+            )
+            retrieval_ms = (time.perf_counter() - t_ret) * 1000
+            pm = rag_passages.build_passage_map(
+                question,
+                [r.id for r in sres.results],
+                docs_by_id,
+                snapshot,
+                max_passages=req.max_passages,
+            )
+            retrieval = {
+                "requested_variant": sres.requested_variant,
+                "actual_variant": sres.actual_variant,
+                "fallback_reason": sres.fallback_reason,
+                "data_version": sres.data_version,
+                "model_version": sres.model_version,
+                "checkpoint_fingerprint": sres.checkpoint_fingerprint,
+                "index_snapshot": snapshot,
+                "provisional": sres.provisional,
+            }
+            base = {
+                "cache_lookup": sres.timings_ms.get("cache_lookup"),
+                "retrieval": retrieval_ms,
+                "search_queue_wait": sres.timings_ms.get("queue_wait"),
+                "reranking": sres.timings_ms.get("rerank"),
+            }
+            use_provider = req.mode == "generated"
+            unavailable = None
+            if use_provider and (provider is None or not gen_state["enabled"]):
+                unavailable = (
+                    "generator_not_configured" if provider is None else "generator_disabled"
+                )
+            fallback_note = None
+
+            def job(gen, label):
+                return rag_engine.compose(
+                    question,
+                    pm,
+                    gen,
+                    check,
+                    request_id=request_id,
+                    mode_label=label,
+                    limits=lim,
+                    retrieval=retrieval,
+                    base_timings=dict(base),
+                )
+
+            async def run(gen, label, wait_s):
+                """Submit one answer job on the permit we hold; the worker then owns it."""
+                nonlocal held
+                fut = answer_adm.submit(lambda: job(gen, label))
+                held = False
+                return await asyncio.wait_for(asyncio.shield(fut), max(0.001, wait_s))
+
+            def left() -> float:
+                return answer_timeout - (time.perf_counter() - t_req)
+
+            resp = None
+            if unavailable is None:
+                gen, label = (provider, "generated") if use_provider else (extractive, "extractive")
+                if use_provider and provider.kind == "test_double":
+                    label = "test_double"
+                try:
+                    resp = await run(gen, label, left())
+                    if use_provider and resp.status == "generator_unavailable":
+                        unavailable = resp.reason or "generator_unavailable"
+                except asyncio.TimeoutError:
+                    unavailable = "timeout"
+            if unavailable is not None:
+                resp = None
+                if req.allow_extractive_fallback:
+                    try:
+                        if not held:
+                            await answer_adm.acquire(2.0)
+                            held = True
+                        resp = await run(extractive, "extractive", 10.0)
+                        resp.mode = "extractive_fallback"
+                        resp.reason = unavailable
+                        resp.message = (
+                            f"The generator was unavailable ({unavailable}); these are verbatim "
+                            "extractive sentences, not generated text."
+                        )
+                        fallback_note = "fallback"
+                    except (Overloaded, asyncio.TimeoutError):
+                        resp = None
+                if resp is None:
+                    resp = AnswerResponse(
+                        request_id=request_id,
+                        status="generator_unavailable",
+                        mode="source_only",
+                        reason=unavailable,
+                        message="Generation is unavailable. The retrieved passages are listed "
+                        "instead; search still works.",
+                        sources=rag_engine.sources_of(pm),
+                        retrieval=retrieval,
+                        timings_ms={**base, "generation": None, "verification": None},
+                        guardrails={"offered_passages": len(pm)},
+                    )
+            ceiling.add(resp.usage)
+            resp.timings_ms["total"] = (time.perf_counter() - t_req) * 1000
+            metrics.inc(
+                "es_answer_total", status=resp.status, mode=resp.mode, reason=fallback_note or "-"
+            )
+            metrics.observe("es_answer_ms", resp.timings_ms["total"], mode=resp.mode)
+            g_ = resp.guardrails or {}
+            for why, n_ in (g_.get("invalid_reasons") or {}).items():
+                for _ in range(n_):
+                    metrics.inc("es_answer_invalid_reference_total", reason=why)
+            for _ in range(int(g_.get("unsupported_suppressed") or 0)):
+                metrics.inc("es_answer_unsupported_suppressed_total")
+            for _ in range(int(g_.get("verifier_errors") or 0)):
+                metrics.inc("es_answer_verifier_errors_total")
+            for stage in ("generation", "verification"):
+                if resp.timings_ms.get(stage) is not None:
+                    metrics.observe("es_answer_stage_ms", resp.timings_ms[stage], stage=stage)
+            return resp
+        finally:
+            if held:
+                answer_adm.release()
+
+    if admin:
+
+        @app.post("/admin/generation")
+        def generation_switch(body: dict):
+            """Recovery drill: disable generation, restore only after a canary validates."""
+            action = body.get("action")
+            if action == "disable":
+                gen_state["enabled"] = False
+            elif action == "restore":
+                ok, why = rag_engine.canary(provider, check)
+                gen_state["enabled"] = bool(ok)
+                return {"enabled": gen_state["enabled"], "canary": why}
+            return {"enabled": gen_state["enabled"]}
 
     @app.post("/v1/feedback", status_code=202)
     def feedback(fb: FeedbackRequest):

@@ -1,0 +1,52 @@
+{
+  "properties": {
+    "allow_extractive_fallback": {
+      "default": false,
+      "title": "Allow Extractive Fallback",
+      "type": "boolean"
+    },
+    "client": {
+      "default": "api",
+      "pattern": "^(api|ui|bench|eval)$",
+      "title": "Client",
+      "type": "string"
+    },
+    "max_passages": {
+      "default": 8,
+      "maximum": 12,
+      "minimum": 1,
+      "title": "Max Passages",
+      "type": "integer"
+    },
+    "mode": {
+      "default": "extractive",
+      "pattern": "^(extractive|generated)$",
+      "title": "Mode",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 500,
+      "title": "Question",
+      "type": "string"
+    },
+    "variant": {
+      "anyOf": [
+        {
+          "maxLength": 16,
+          "pattern": "^[A-Za-z0-9_]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Variant"
+    }
+  },
+  "required": [
+    "question"
+  ],
+  "title": "AnswerRequest",
+  "type": "object"
+}

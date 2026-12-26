@@ -102,6 +102,22 @@ def run_checks(base: str, real: bool = False, expect_report: bool | None = None)
         )
     s, t = http("POST", f"{base}/v1/search", {"query": "   ", "mode": "bm25"})
     check("blank query -> 422", s == 422, f"{s}")
+    s, t = http("POST", f"{base}/v1/answer", {"question": QUERY})
+    ans = json.loads(t) if s == 200 else {}
+    cites = [c for cl in ans.get("claims", []) for c in cl.get("citations", [])]
+    check(
+        "POST /v1/answer returns a cited answer or a labelled abstention",
+        s == 200
+        and ans.get("status") in ("answered", "insufficient_evidence")
+        and (ans["status"] != "answered" or all(c["quote"] and c["link"] for c in cites)),
+        f"{s} {ans.get('status')}",
+    )
+    s, t = http("POST", f"{base}/v1/answer", {"question": "should I take 500 mg for my pain"})
+    check(
+        "personal medical request is declined",
+        s == 200 and json.loads(t)["status"] == "declined_out_of_scope",
+        f"{s}",
+    )
     s, t = http("GET", f"{base}/metrics")
     bad = [ln for ln in t.splitlines() if ln and not PROM_LINE.match(ln)]
     check("GET /metrics is valid exposition text", s == 200 and not bad, "; ".join(bad[:3]))

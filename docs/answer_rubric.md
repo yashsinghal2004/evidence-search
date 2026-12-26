@@ -1,0 +1,25 @@
+# Support rubric: does the cited passage support the claim?
+
+Two different questions are kept apart:
+
+1. **Source integrity.** Is the quoted text really in the stored abstract, in this request's passage list, from this snapshot?
+   Checked exactly (`rag/engine.py::_resolve_claim`): passage id offered in this request, snapshot id equal, quote is a substring of
+   the stored passage, passage still equals `doc.text[start:end]`.
+2. **Semantic support.** A real quotation can contradict the claim. A claim is *supported* only if every item below holds against
+   the text it cites (`rag/verify.py::HeuristicSupportVerifier`, id `heuristic-support-1`):
+
+| # | Item | Fails when |
+|---|---|---|
+| R1 | Coverage | fewer than 60% of the claim's content words (stemmed, stop words and negation cues removed) appear in the cited text |
+| R2 | Numbers | a number in the claim is not in the cited text (5000 vs 500, 5 vs 15) |
+| R3 | Negation | the claim is negated and the best-matching cited sentence is not, or the reverse ("did not change" vs "changed") |
+| R4 | Direction | the claim and the best-matching sentence move opposite ways (increase/decrease, higher/lower, improved/worsened ...) |
+| R5 | Population and scope | the claim names a population (mice, children, women ...) the cited text does not, or uses universal wording (all, always, everyone) the text does not |
+
+A claim failing any item is **suppressed**. If nothing defensible remains the answer is `insufficient_evidence`. If suppressing a
+claim could change the meaning of a conflicting partner, the partner is withheld too and the survivors are re-checked.
+
+Limits (stated so nobody over-reads a pass): the rubric is lexical. It does not understand paraphrase, quantifier scope, causal
+direction beyond the listed words, or study design, and "supported" means "the abstract says this", not "this is true". The verdict
+label is `automatic_check_unreviewed`. A model-based verifier would plug into the same `verify(claim, cited_texts)` interface but
+would need its own agreement study with human reviewers before being relied on; none has been run.

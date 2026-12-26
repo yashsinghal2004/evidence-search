@@ -1,0 +1,249 @@
+{
+  "$defs": {
+    "CitationOut": {
+      "properties": {
+        "doc_id": {
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link"
+        },
+        "passage_id": {
+          "title": "Passage Id",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "passage_id",
+        "doc_id",
+        "title",
+        "quote",
+        "start",
+        "end"
+      ],
+      "title": "CitationOut",
+      "type": "object"
+    },
+    "ClaimOut": {
+      "properties": {
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/CitationOut"
+          },
+          "title": "Citations",
+          "type": "array"
+        },
+        "support": {
+          "default": "automatic_check_unreviewed",
+          "title": "Support",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "citations"
+      ],
+      "title": "ClaimOut",
+      "type": "object"
+    },
+    "Disagreement": {
+      "properties": {
+        "claim_a": {
+          "$ref": "#/$defs/ClaimOut"
+        },
+        "claim_b": {
+          "$ref": "#/$defs/ClaimOut"
+        }
+      },
+      "required": [
+        "claim_a",
+        "claim_b"
+      ],
+      "title": "Disagreement",
+      "type": "object"
+    },
+    "SourcePassage": {
+      "properties": {
+        "doc_id": {
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "link": {
+          "title": "Link",
+          "type": "string"
+        },
+        "passage_id": {
+          "title": "Passage Id",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "passage_id",
+        "doc_id",
+        "title",
+        "text",
+        "start",
+        "end",
+        "link"
+      ],
+      "title": "SourcePassage",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/ClaimOut"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "disagreements": {
+      "items": {
+        "$ref": "#/$defs/Disagreement"
+      },
+      "title": "Disagreements",
+      "type": "array"
+    },
+    "generator": {
+      "additionalProperties": true,
+      "title": "Generator",
+      "type": "object"
+    },
+    "guardrails": {
+      "additionalProperties": true,
+      "title": "Guardrails",
+      "type": "object"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Message"
+    },
+    "mode": {
+      "title": "Mode",
+      "type": "string"
+    },
+    "notice": {
+      "default": "Reports what the retrieved abstracts state. It does not establish that a finding is true, and it is not medical advice.",
+      "title": "Notice",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "retrieval": {
+      "additionalProperties": true,
+      "title": "Retrieval",
+      "type": "object"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourcePassage"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "timings_ms": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Timings Ms",
+      "type": "object"
+    },
+    "usage": {
+      "additionalProperties": true,
+      "title": "Usage",
+      "type": "object"
+    },
+    "verifier": {
+      "additionalProperties": true,
+      "title": "Verifier",
+      "type": "object"
+    }
+  },
+  "required": [
+    "request_id",
+    "status",
+    "mode"
+  ],
+  "title": "AnswerResponse",
+  "type": "object"
+}

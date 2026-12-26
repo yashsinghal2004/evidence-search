@@ -1,0 +1,123 @@
+{
+  "update_delta_planned": {
+    "deleted": 52,
+    "edited": 52,
+    "added": 52
+  },
+  "first_build": {
+    "version": "e53363339734-e48645fb",
+    "n_docs": 5183,
+    "published": true,
+    "stats": {
+      "rows_read": 5183,
+      "accepted": 5183,
+      "quarantined": 0,
+      "duplicate_identical": 0,
+      "conflicting_duplicates": 0,
+      "vectors_computed": 5183,
+      "vectors_reused": 0,
+      "encode_batches": 81,
+      "batches_committed": 81
+    },
+    "elapsed_s": 186.02568280000014,
+    "embed_s": 183.03541779999796,
+    "docs_per_s": 27.861744260185542,
+    "peak_rss_mib": 897.421875,
+    "resumed": false,
+    "delta_vs_previous": {
+      "added": 5183,
+      "edited": 0,
+      "deleted": 0
+    },
+    "rebuild_s": 0.08400650000112364,
+    "quarantine_reasons": {}
+  },
+  "disk_mib_after_first": 18.704607009887695,
+  "identical_rerun": {
+    "version": "e53363339734-e48645fb",
+    "n_docs": 5183,
+    "published": false,
+    "stats": {
+      "rows_read": 5183,
+      "accepted": 5183,
+      "quarantined": 0,
+      "duplicate_identical": 0,
+      "conflicting_duplicates": 0,
+      "vectors_computed": 0,
+      "vectors_reused": 5183,
+      "encode_batches": 0,
+      "batches_committed": 81
+    },
+    "elapsed_s": 1.6835719999999128,
+    "embed_s": 0.0,
+    "docs_per_s": 3078.5734141457974,
+    "peak_rss_mib": 897.421875,
+    "resumed": false,
+    "quarantine_reasons": {},
+    "new_embedding_calls": 0
+  },
+  "interrupted_build": {
+    "live_version_unchanged": true,
+    "live_results_unchanged": true
+  },
+  "resume_and_update": {
+    "version": "309b161faf41-e48645fb",
+    "n_docs": 5183,
+    "published": true,
+    "stats": {
+      "rows_read": 5183,
+      "accepted": 5183,
+      "quarantined": 0,
+      "duplicate_identical": 0,
+      "conflicting_duplicates": 0,
+      "vectors_computed": 78,
+      "vectors_reused": 2545,
+      "encode_batches": 27,
+      "batches_committed": 41
+    },
+    "elapsed_s": 2.3971521999992547,
+    "embed_s": 1.169217299997399,
+    "docs_per_s": 2162.1489031867113,
+    "peak_rss_mib": 897.421875,
+    "resumed": true,
+    "delta_vs_previous": {
+      "added": 52,
+      "edited": 52,
+      "deleted": 52
+    },
+    "rebuild_s": 0.10177230000044801,
+    "quarantine_reasons": {},
+    "texts_embedded_after_resume": 78
+  },
+  "equivalence_vs_clean": {
+    "ids_match_independent_parse": true,
+    "no_duplicate_ids": true,
+    "deleted_ids_absent": true,
+    "sampled_vectors_checked": 200,
+    "min_cosine_to_fresh_encoding": 0.9999997615814209
+  },
+  "delta_applied": {
+    "added": 52,
+    "edited": 52,
+    "deleted": 52
+  },
+  "rollback": {
+    "active_is_v1": true,
+    "results_equal_to_before_update": true
+  },
+  "encoder_change_invalidation": {
+    "old_key": "e48645fb32e9e235",
+    "new_key": "86f4220df75765c9",
+    "vectors_recomputed": 5183,
+    "n_docs": 5183,
+    "new_version_published_not_activated": true
+  },
+  "disk_mib_final": 45.65751266479492,
+  "store_vectors": 10470,
+  "hardware": {
+    "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "device": "cpu",
+    "torch_threads": 6
+  }
+}

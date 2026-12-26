@@ -43,6 +43,7 @@
   .col { min-width:0; overflow-wrap:anywhere; }
   button:disabled, select:disabled { opacity:.5; cursor:not-allowed; }
   .why { color:var(--muted); font-size:.85rem; margin:6px 0 0; }
+  .hit { outline:3px solid var(--accent, #2563eb); } blockquote.snip { margin:4px 0 4px 12px; border-left:3px solid var(--muted); padding-left:8px; }
   .skeleton { color:var(--muted); } footer { margin-top:28px; color:var(--muted); font-size:.85rem; }
 </style>
 </head>
@@ -55,7 +56,12 @@
     <label for="q" hidden>Claim or question</label>
     <input id="q" type="search" maxlength="500" placeholder="e.g. a claim from a paper (press / to focus)" autocomplete="off" required>
     <button class="primary" type="submit" id="go">Search</button>
+    <button type="button" id="ask" title="Short answer with the exact supporting passages">Answer with sources</button>
   </form>
+  <div class="bar" role="group" aria-label="Answer options">
+    <label>Answer mode <select id="amode"><option value="extractive">Extractive (offline, no model)</option><option value="generated">Generated (needs a configured generator)</option></select></label>
+    <label><input type="checkbox" id="afallback"> if the generator is down, fall back to extractive (clearly labelled)</label>
+  </div>
   <div class="bar" role="group" aria-label="Pipeline choice">
     <label>Search with <select id="single"></select></label>
     <label>Compare: left <select id="left"></select></label>
@@ -67,6 +73,7 @@
   <div class="examples" id="examples" aria-label="Validation examples"></div>
   <div id="status" role="status" aria-live="polite" class="skeleton"></div>
   <p id="why" class="why" aria-live="polite"></p>
+  <div id="answer" aria-live="polite"></div>
   <div id="out" class="cols"></div>
   <footer>
     <label><input type="checkbox" id="fbopt"> Allow saving my Relevant / Not relevant clicks locally (no query text is stored)</label><br>
@@ -176,6 +183,43 @@ function showExamples(j) {
       $("why").textContent = ex.why || ""; if (!$("cmp").disabled) runCompare(); else runSingle(); };
     wrap.appendChild(b); box.appendChild(wrap); });
 }
+
+const STATUS_TEXT = { answered: "Answered", insufficient_evidence: "Insufficient evidence", conflicting_evidence: "Conflicting evidence",
+  declined_out_of_scope: "Declined: out of scope", generator_unavailable: "Generator unavailable", verification_unavailable: "Verification unavailable", blocked: "Blocked" };
+function showPassage(id) { const t = document.getElementById("passage-" + id); if (t) { t.scrollIntoView({ block: "center" }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 2500); } }
+function claimNode(c) {
+  const li = el("li", "r"); li.appendChild(el("div", "t", c.text));
+  c.citations.forEach(ct => { const b = el("button", null, "source: " + ct.title + " [" + ct.passage_id + "]"); b.type = "button"; b.onclick = () => showPassage(ct.passage_id); li.appendChild(b);
+    const q = el("blockquote", "snip", "\u201c" + ct.quote + "\u201d"); li.appendChild(q); });
+  li.appendChild(el("div", "meta", "support check: automatic, not human-reviewed")); return li;
+}
+function renderAnswer(a) {
+  const box = $("answer"); box.textContent = "";
+  const head = el("section", "col"); head.appendChild(el("h2", null, (STATUS_TEXT[a.status] || a.status)));
+  head.appendChild(el("div", "meta", "mode: " + a.mode + (a.generator && a.generator.id ? " · generator: " + a.generator.id + " (" + a.generator.kind + ")" : "") +
+    (a.verifier && a.verifier.id ? " · verifier: " + a.verifier.id + " (unreviewed)" : "")));
+  if (a.mode === "extractive_fallback" || a.mode === "extractive") head.appendChild(el("div", "banner", a.mode === "extractive" ? "Extractive: verbatim sentences from abstracts, not generated text." : "Fallback: generator unavailable; these are verbatim extractive sentences."));
+  if (a.mode === "test_double") head.appendChild(el("div", "banner err", "TEST DOUBLE generator, not a real model."));
+  if (a.message) head.appendChild(el("p", null, a.message));
+  if (a.reason && a.status !== "answered") head.appendChild(el("div", "meta", "reason: " + a.reason));
+  if (a.claims.length) { const ol = el("ol"); a.claims.forEach(c => ol.appendChild(claimNode(c))); head.appendChild(ol); }
+  (a.disagreements || []).forEach(d => { head.appendChild(el("h3", null, "Disagreement")); const ol = el("ol"); ol.appendChild(claimNode(d.claim_a)); ol.appendChild(claimNode(d.claim_b)); head.appendChild(ol); });
+  const r = a.retrieval || {}; const tm = Object.entries(a.timings_ms || {}).map(([k, v]) => k + " " + (v == null ? "skipped" : v.toFixed(1) + " ms")).join(" · ");
+  head.appendChild(el("div", "meta", (r.actual_variant ? "retrieval: " + r.actual_variant + (r.fallback_reason ? " (fallback: " + r.fallback_reason + ")" : "") + " · index " + r.index_snapshot + " · " : "") + tm));
+  head.appendChild(el("div", "meta", a.notice));
+  if (a.sources && a.sources.length) { head.appendChild(el("h3", null, "Passages the system was given"));
+    a.sources.forEach(sp => { const d = el("div", "r"); d.id = "passage-" + sp.passage_id; d.appendChild(el("div", "t", sp.title + " [" + sp.passage_id + "]")); d.appendChild(el("div", "snip", sp.text)); head.appendChild(d); }); }
+  box.appendChild(head);
+}
+async function runAnswer() {
+  const q = $("q").value.trim(); if (!q) return; $("out").textContent = ""; $("answer").textContent = ""; $("status").textContent = "Answering…"; $("ask").disabled = true;
+  try { const r = await fetch("/v1/answer", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q, mode: $("amode").value, allow_extractive_fallback: $("afallback").checked, client: "ui" }) });
+    const j = await r.json(); if (j.status) renderAnswer(j); else { const d = j.detail || {}; $("answer").appendChild(el("div", "banner err", "Answer failed: " + (d.error || "HTTP " + r.status))); }
+  } catch (e) { $("answer").appendChild(el("div", "banner err", "Answer failed: " + e.message)); }
+  $("status").textContent = ""; $("ask").disabled = false;
+}
+$("ask").addEventListener("click", runAnswer);
 $("f").addEventListener("submit", e => { e.preventDefault(); runSingle(); });
 $("cmp").addEventListener("click", runCompare);
 document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); } });

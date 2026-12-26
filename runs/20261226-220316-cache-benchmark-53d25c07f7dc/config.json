@@ -1,0 +1,13 @@
+{
+  "kind": "cache-benchmark",
+  "variant": "E",
+  "n_requests": 200,
+  "repeat_fraction_assumed": 0.5,
+  "observed_repeat_fraction": 0.495,
+  "unique_queries": 101,
+  "queries": "validation split only",
+  "load": "closed loop, 1 request at a time",
+  "seed": 42,
+  "fingerprint": "corpus:4bf8193b772d+encoder:85a91ecb62bd+index:f00cdce293c3",
+  "data_version": "scifact"
+}
