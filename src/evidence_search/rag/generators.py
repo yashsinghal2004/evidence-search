@@ -74,15 +74,23 @@ class ExtractiveGenerator:
     for the topic, and a sentence about a different population than the one the question names
     is skipped."""
 
-    id, kind, revision = "extractive-2", "extractive", "rules-2-idf"
+    id, kind, revision = "extractive-2.1", "extractive", "rules-2.1-conflict-docs"
     MIN_COVERAGE = 0.6
     MAX_CLAIMS = 3
 
-    def __init__(self, docfreq: DocFreq | None = None, legacy_v1: bool = False):
+    def __init__(
+        self,
+        docfreq: DocFreq | None = None,
+        legacy_v1: bool = False,
+        legacy_conflicts: bool = False,
+    ):
         self.docfreq = None if legacy_v1 else docfreq
         self.legacy_v1 = legacy_v1  # reproduces the pre-fix rules for before/after runs
+        self.legacy_conflicts = legacy_conflicts or legacy_v1
         if legacy_v1:
             self.id, self.revision, self.MIN_COVERAGE = "extractive-1", "rules-1", 0.5
+        elif legacy_conflicts:
+            self.id, self.revision = "extractive-2", "rules-2-idf"
 
     def _w(self, t: str) -> float:
         return self.docfreq.weight(t) if self.docfreq else 1.0
@@ -103,7 +111,7 @@ class ExtractiveGenerator:
                 if cov >= self.MIN_COVERAGE:
                     scored.append((cov, -p.doc_rank, p, p.start + a, p.start + b, s))
         scored.sort(key=lambda t: (-t[0], -t[1], t[2].id))
-        claims, used_docs, spans = [], set(), []
+        claims, used_docs, spans, span_docs = [], set(), [], []
         for _cov, _r, p, _a, _b, s in scored:
             if p.doc_id in used_docs and len(claims) >= 2:
                 continue
@@ -115,28 +123,38 @@ class ExtractiveGenerator:
                 }
             )
             spans.append(s)
+            span_docs.append(p.doc_id)
             if len(claims) >= self.MAX_CLAIMS:
                 break
-        return GenOutput(claims, {"input_tokens": None, "output_tokens": None}, _conflicts(spans))
+        conf = _conflicts(spans, None if self.legacy_conflicts else span_docs)
+        return GenOutput(claims, {"input_tokens": None, "output_tokens": None}, conf)
 
 
-def _conflicts(sents: list[str]) -> list[list[int]]:
-    """Two selected sentences about the same thing that differ in negation, direction or numbers."""
+def _conflicts(sents: list[str], docs: list[str] | None = None) -> list[list[int]]:
+    """Two selected sentences about the same thing that disagree.
+
+    With `docs` (v2.1) a conflict needs two DIFFERENT source documents and a difference in
+    negation or direction: two results reported inside one abstract, or two different statistics,
+    are not sources disagreeing (observed on real SciFact abstracts; see docs/answer_evaluation.md).
+    Without `docs` the original rule (any numbers difference, any documents) is reproduced."""
     out = []
     for i in range(len(sents)):
         for j in range(i + 1, len(sents)):
+            if docs is not None and docs[i] == docs[j]:
+                continue
             a, b = content(sents[i]), content(sents[j])
             if not a or not b or len(a & b) / min(len(a), len(b)) < 0.5:
                 continue
-            if (
-                negated(sents[i]) != negated(sents[j])
-                or (direction(sents[i]) * direction(sents[j]) < 0)
-                or (
+            differs = negated(sents[i]) != negated(sents[j]) or (
+                direction(sents[i]) * direction(sents[j]) < 0
+            )
+            if docs is None:
+                differs = differs or bool(
                     numbers(sents[i])
                     and numbers(sents[j])
                     and numbers(sents[i]) != numbers(sents[j])
                 )
-            ):
+            if differs:
                 out.append([i, j])
     return out
 
@@ -178,6 +196,27 @@ SYSTEM_PROMPT = (
 )
 
 
+SYSTEM_PROMPT_V2 = (
+    SYSTEM_PROMPT
+    + ' Every claim object carries its OWN non-empty "citations" list; citations never go anywhere '
+    "else, and a claim without a citation is invalid. Quotes are copied word for word. "
+    'Example. Passages: [{"passage_id":"x1#p0","text":"Tea lowered blood pressure in adults."}]; '
+    "question: does tea lower blood pressure. Reply: "
+    '{"claims":[{"text":"Tea lowered blood pressure in adults.","citations":'
+    '[{"passage_id":"x1#p0","quote":"Tea lowered blood pressure in adults."}]}],"conflicts":[]}. '
+    'If no passage answers the question reply {"claims":[],"conflicts":[]}.'
+)
+PROMPTS = {"answer-prompt-1": SYSTEM_PROMPT, "answer-prompt-2": SYSTEM_PROMPT_V2}
+
+
+def _pos_float(v, default: float) -> float:
+    try:
+        x = float(v)
+        return x if x > 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
 def _unfence(text: str) -> str:
     """Small local models often wrap JSON in one markdown fence; remove exactly that wrapper.
     Anything else stays untouched and is judged by the strict parser and the guardrails."""
@@ -210,6 +249,9 @@ class ProviderGenerator:
         self.id, self.revision = f"provider:{model}", model
         self.calls = 0
         self.json_mode = os.environ.get("EVIDENCE_GENERATOR_JSON_MODE") == "1"
+        self.prompt_version = os.environ.get("EVIDENCE_GENERATOR_PROMPT", PROMPT_VERSION)
+        if self.prompt_version not in PROMPTS:
+            raise GeneratorUnavailable("unknown_prompt_version")
         self.ceiling = None  # a limits.TokenCeiling; enforced here so EVERY call path is covered
 
     @classmethod
@@ -224,6 +266,8 @@ class ProviderGenerator:
                 model,
                 env.get("EVIDENCE_GENERATOR_KEY"),
                 allow_external=env.get("EVIDENCE_ALLOW_EXTERNAL_GENERATOR") == "1",
+                timeout_s=_pos_float(env.get("EVIDENCE_GENERATOR_TIMEOUT_S"), 20.0),
+                max_tokens=int(_pos_float(env.get("EVIDENCE_GENERATOR_MAX_TOKENS"), 400)),
             )
         except GeneratorUnavailable:
             return None
@@ -239,7 +283,7 @@ class ProviderGenerator:
             "temperature": 0,
             "max_tokens": self.max_tokens,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": PROMPTS[self.prompt_version]},
                 {"role": "user", "content": user},
             ],
         }

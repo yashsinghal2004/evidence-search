@@ -339,6 +339,10 @@ def create_app(
     answer_timeout = float(os.environ.get("ANSWER_TIMEOUT_S", 20))
     limiter = RateLimiter(_env_int("ANSWER_RATE_PER_MIN", 0))
     ceiling = TokenCeiling(_env_int("EVIDENCE_TOKEN_CEILING", 0))
+    if provider is not None and hasattr(provider, "timeout_s"):
+        # the provider must give up before the answer deadline, or the deadline fires first and
+        # the model keeps running unobserved: leave one second of headroom
+        provider.timeout_s = max(1.0, min(provider.timeout_s, answer_timeout - 1.0))
     if provider is not None and hasattr(provider, "ceiling"):
         provider.ceiling = ceiling  # reserve-before-dispatch + settle happen inside the provider
     gen_state = {"enabled": provider is not None}
@@ -359,7 +363,7 @@ def create_app(
             "generator": None if provider is None else {"id": provider.id, "kind": provider.kind},
             "verifier": {"id": check.id, "kind": check.kind, "reviewed": bool(check.reviewed)},
             "policy_version": rag_policy.POLICY_VERSION,
-            "prompt_version": rag_gen.PROMPT_VERSION,
+            "prompt_version": getattr(provider, "prompt_version", None) or rag_gen.PROMPT_VERSION,
             "schema_version": rag_gen.SCHEMA_VERSION,
             "snapshot": snapshot,
             "snapshot_approved": snapshot_ok,
@@ -368,6 +372,7 @@ def create_app(
                 "answer_concurrency": answer_adm.max_concurrency,
                 "answer_queue": answer_adm.max_queue,
                 "timeout_s": answer_timeout,
+                "provider_timeout_s": getattr(provider, "timeout_s", None),
                 "max_provider_attempts": lim.max_provider_attempts,
             },
         }

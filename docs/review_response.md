@@ -46,3 +46,6 @@ matter for generated text, which has not been run.
   (ranges, ratios, compound units, spelled-out numbers above twelve and years are not modelled; those fail closed or fall back to the
   older number-set rule).
 * The rephrased scope suite was written by the same author as the fixes; it is not an independent test.
+
+
+The follow-up round (trust fixes 2, harness repairs, reviewed-data and blinded-review tooling, the local-LLM protocol and its blocker) is documented in [local_llm_experiment.md](local_llm_experiment.md) and [review_protocol.md](review_protocol.md).

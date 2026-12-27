@@ -112,3 +112,23 @@ improves on `extractive-2`, how it behaves under real prompt injection, and what
 Real generator (blocked until you approve one): start any OpenAI-compatible server on loopback, then
 `$env:EVIDENCE_GENERATOR_URL='http://127.0.0.1:PORT/v1/chat/completions'; $env:EVIDENCE_GENERATOR_MODEL='<name>'` and request
 `{"mode":"generated"}`. `python -m evidence_search.rag.evalrun run --generator provider --tag <name>` then runs the same cases and retrieved passages through that endpoint (same denominators, token counts from the provider's usage field, `null` when it reports none) and exits with `BLOCKED: no generator configured` plus the smallest next step when nothing is configured. Its path is tested only against a local stub server (`tests/test_answer_eval.py`); no real model has produced a number.
+
+## Local-LLM round (2026-12-27): fresh baseline, a failure on real abstracts, one change
+
+* **Fresh extractive baseline** on the repaired harness (outages counted over all 81 measured in-scope attempts, exact passage ids,
+  pinned regression corpus, evidence digest): `runs/20261227-112829-answer-eval-0cdc45b6d0fc` (extractive-2). 19/19 reference matches,
+  20/20 gold citations, 8/8 correct abstentions, 0/81 outages, 15/15 regression cases clean. Details: [local_llm_experiment.md](local_llm_experiment.md).
+* **Observed failure on real data** ([captured/scifact_answers.txt](captured/scifact_answers.txt), original questions over the real SciFact abstracts):
+  "Does regular aspirin use lower colorectal cancer risk?" returned `conflicting_evidence` although nothing disagreed: two result
+  sentences from the *same* abstract (different odds ratios, one with a subgroup "not associated") were paired as a conflict.
+  Cause: `_conflicts` flagged any two overlapping sentences whose numbers differ, and did not require different sources.
+* **Hypothesis (stated before changing anything):** requiring two different source documents and a difference in negation or direction
+  (not numbers alone) removes these false conflicts without changing development-set outcomes.
+* **Change:** `extractive-2.1`. The old rule remains reproducible as `--generator extractive-v2`.
+* **Result:** development set unchanged (comparator **pass** against the baseline above, `runs/20261227-113204-answer-compare-b5f4582e3d7e`;
+  19/19, 8/8, `d02` still reported as a conflict because its two sources disagree); the real aspirin question now returns `answered`.
+  Tests: `tests/test_llm_trust.py::test_results_inside_one_abstract_are_not_a_conflict...`. This is development-set evidence plus one
+  real-data observation, not a held-out result.
+* **Still open on real data:** the extractive answer to the CBT question is an introductory sentence ("Insomnia is a common
+  condition..."), and the aspirin answer cites a background sentence. Both are verbatim and cited; neither answers the question well.
+  Whether a local LLM does better is exactly what remains unmeasured.

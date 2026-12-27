@@ -103,3 +103,21 @@ Findings, fixes and before/after reproduction: [review_response.md](review_respo
 Verdict: the audit's defects are fixed and pinned by tests; the extractive release candidate stands. A generated-answer or
 quality claim is still **not** supported: no real model has run and no reviewer data exists. Next decision: approve the ~2 GB local
 model download (Qwen2.5-3B via Ollama) for one development-set run, and/or arrange the 40 to 60 reviewed questions.
+
+---
+
+# Addendum 2: local-LLM round (2026-12-27)
+
+Protocol, blocker and results: [local_llm_experiment.md](local_llm_experiment.md). Review tooling: [review_protocol.md](review_protocol.md).
+
+| Item | State |
+|---|---|
+| Trust fixes (enclosing sentence, citation relevance, role reversal, counted entity, exact conversions, on-the-question) | implemented, tested through `engine.compose` (23 tests; 14 of them fail on the previous revision, the rest are positive controls) |
+| Harness repairs (outages over all 81 measured attempts, passage ids, one-sided conflicts, pinned regression corpus, evidence digest, scoring version) | implemented, tested (20 tests) |
+| Reviewed-data importer (evidence rules, disagreement, shared-evidence split, held-out count gate) and blinded review tooling | implemented, tested with synthetic rows; **no human review exists** |
+| Fresh extractive baseline and `extractive-2.1` conflict fix | measured on the development set: `runs/20261227-112829-answer-eval-0cdc45b6d0fc`, `runs/20261227-113200-answer-eval-68ce4780cf08`, comparator **pass** (development evidence) |
+| Real Qwen2.5 3B run, generated-vs-extractive comparison | **done** (after authorization): see [local_llm_experiment.md](local_llm_experiment.md); generated mode fails the comparator, extractive stays default |
+| `pytest -q -rs`, real artifacts required | 399 passed, 2 skipped (the two opt-in real-model tests, reason printed) |
+| ruff check / format, smoke, evidence --check, selfcheck --spawn (17/17) | all clean / OK |
+
+Generation stays opt-in and extractive stays the default: there is no measurement that would justify changing either.

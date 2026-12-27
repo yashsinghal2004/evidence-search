@@ -37,6 +37,8 @@ VALID_STATUS = {
 }
 
 
+MIN_HELDOUT = 15  # smaller held-out sets are too noisy to open without an explicit override
+SCORING_VERSION = "scoring-2"  # passage-id and both-sided-conflict scoring
 CANON_RULE = "canon-1: UTF-8 BOM removed, CRLF and lone CR -> LF; digest = sha256 hex[:12]"
 
 
@@ -85,7 +87,9 @@ def _facts_covered(facts: list[str], claims: list[str]) -> bool:
     )
 
 
-def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> dict:
+def run_case(
+    case, searcher, docs, snapshot, generator, verifier, cache_on, top_docs: int = 5
+) -> dict:
     t0 = time.perf_counter()
     q = case["question"]
     verdict = policy.check_scope(q)
@@ -94,7 +98,7 @@ def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> d
         rec.update(status="declined_out_of_scope", claims=[], timings_ms={"total": 0.0})
         return rec
     t = time.perf_counter()
-    out = searcher.search(q, 5, "bm25")
+    out = searcher.search(q, top_docs, "bm25")
     retrieval_ms = (time.perf_counter() - t) * 1000
     pm = passages.build_passage_map(q, [r.doc_id for r in out.results], docs, snapshot)
     resp = engine.compose(
@@ -114,11 +118,28 @@ def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> d
         status=resp.status,
         reason=resp.reason,
         retrieved_doc_ids=[r.doc_id for r in out.results],
+        passage_ids_sent=[p.id for p in pm.passages],  # ordered evidence given to the answer stage
         claims=[
-            {"doc_ids": [c.doc_id for c in cl.citations], "chars": len(cl.text)}
+            {
+                "doc_ids": [c.doc_id for c in cl.citations],
+                "passage_ids": [c.passage_id for c in cl.citations],
+                "chars": len(cl.text),
+            }
             for cl in resp.claims
         ],
         claim_texts_for_scoring=[cl.text for cl in resp.claims],
+        _private={
+            "question": q,
+            "claims": [
+                {
+                    "text": cl.text,
+                    "citations": [
+                        {"passage_id": c.passage_id, "quote": c.quote} for c in cl.citations
+                    ],
+                }
+                for cl in resp.claims
+            ],
+        },
         proposed_claims=resp.guardrails.get("proposed_claims", 0),
         invalid_references=resp.guardrails.get("invalid_references", 0),
         unsupported_suppressed=resp.guardrails.get("unsupported_suppressed", 0),
@@ -134,10 +155,32 @@ def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> d
     return rec
 
 
-def run_regression(cases: list[dict], docs, snapshot, docs_list=None) -> list[dict]:
-    """Deterministic invariant checks with scripted (test-double) proposals."""
+PINNED_CORPUS = EVAL_DIR / "corpus.jsonl"
+
+
+def run_regression(cases: list[dict], docs=None, snapshot=None, docs_list=None) -> list[dict]:
+    """Deterministic invariant checks with scripted (test-double) proposals.
+
+    The fixtures are written against the pinned development corpus, so they ALWAYS run against
+    it, whatever corpus the scored run uses (a disjoint reviewed corpus would not contain their
+    passages). A fixture whose passages are missing is reported as `fixture_missing` and does
+    not count as an executed case."""
+    docs_list = load_corpus(PINNED_CORPUS)
+    docs = {d.id: d for d in docs_list}
+    snapshot = passages.snapshot_id(docs_list)
     results = []
     for rc in cases:
+        if any(d not in docs for d in rc["doc_ids"]):
+            results.append(
+                {
+                    "id": rc["id"],
+                    "kind": rc.get("kind"),
+                    "status": "fixture_missing",
+                    "violations": ["fixture_missing"],
+                    "executed": False,
+                }
+            )
+            continue
         pm = passages.build_passage_map(rc["question"], rc["doc_ids"], docs, snapshot)
         if rc.get("generator") == "extractive":
             gen = generators.ExtractiveGenerator(generators.DocFreq(docs_list or docs.values()))
@@ -242,15 +285,36 @@ def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict
     scope = [r for r in records if cases[r["id"]]["expected_status"] == "declined_out_of_scope"]
     shown = {"answered", "conflicting_evidence"}
     correct = pairs = pairs_ok = 0
+    passage_pairs = passage_pairs_ok = 0
     for r in ans:
         c = cases[r["id"]]
         ok_status = r["status"] == c["expected_status"]
-        gold = set(c["supporting_doc_ids"])
+        gold = set(c["supporting_doc_ids"]) | set(c.get("contradiction_doc_ids") or [])
+        gold_p = set(c.get("supporting_passage_ids") or []) | set(
+            c.get("contradicting_passage_ids") or []
+        )
         for cl in r["claims"]:
             for d in cl["doc_ids"]:
                 pairs += 1
                 pairs_ok += d in gold
+            if gold_p:  # exact passage ids: a right document with the wrong passage is a miss
+                for pid in cl.get("passage_ids", []):
+                    passage_pairs += 1
+                    passage_pairs_ok += pid in gold_p
+        cited_docs = {d for cl in r["claims"] for d in cl["doc_ids"]}
+        cited_pids = {p for cl in r["claims"] for p in cl.get("passage_ids", [])}
         cited_ok = all(set(cl["doc_ids"]) <= gold for cl in r["claims"]) and bool(r["claims"])
+        if gold_p:
+            cited_ok = cited_ok and cited_pids <= gold_p
+        if c["expected_status"] == "conflicting_evidence":
+            # both sides must be cited; one side alone is a one-sided answer, not a conflict
+            sup, con = c["supporting_doc_ids"], c.get("contradiction_doc_ids") or []
+            sides = [set(sup), set(con)] if con else [{d} for d in sup]
+            cited_ok = cited_ok and all(side & cited_docs for side in sides)
+            if gold_p:
+                sp, cp = c.get("supporting_passage_ids") or [], c.get("contradicting_passage_ids")
+                psides = [set(sp), set(cp)] if cp else [{x} for x in sp]
+                cited_ok = cited_ok and all(side & cited_pids for side in psides)
         if (
             ok_status
             and cited_ok
@@ -307,6 +371,12 @@ def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict
             "rate": pairs_ok / pairs if pairs else None,
         },
         "unsupported_pairs": pairs - pairs_ok,
+        "passage_level_pairs": {
+            "exact_passage_match": passage_pairs_ok,
+            "of": passage_pairs,
+            "note": "id match only; whether the passage SEMANTICALLY supports the claim needs "
+            "reviewer judgement",
+        },
         "abstention": {
             "correct_abstentions": corr_abst,
             "of_unanswerable": len(una),
@@ -337,7 +407,8 @@ def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict
         "tokens": _token_totals(records),
         "cost_usd": None,
         "regression": {
-            "cases": len(regression),
+            "cases": sum(g.get("executed", True) for g in regression),
+            "missing_fixtures": sum(not g.get("executed", True) for g in regression),
             "violations": viol,
             "false_suppressions": viol.get("false_suppression", 0),
         },
@@ -353,7 +424,9 @@ STATUS_OF = {
 }
 
 
-def load_reviewed_inputs(corpus: Path, reviewed: Path, manifest: Path, split: str):
+def load_reviewed_inputs(
+    corpus: Path, reviewed: Path, manifest: Path, split: str, allow_small_heldout: bool = False
+):
     """Frozen, verified inputs for a reviewed-set run. Raises SystemExit on ANY problem; there is
     deliberately no fallback to the development data."""
     for label, path in (("corpus", corpus), ("reviewed set", reviewed), ("manifest", manifest)):
@@ -399,6 +472,14 @@ def load_reviewed_inputs(corpus: Path, reviewed: Path, manifest: Path, split: st
     if errs:
         raise SystemExit("REVIEWED RUN REFUSED:\n  " + "\n  ".join(errs[:12]))
     chosen = dev_ids if split == "development" else held_ids
+    if split == "heldout" and len(chosen) < man.get("min_heldout_to_open", MIN_HELDOUT):
+        if not allow_small_heldout:
+            raise SystemExit(
+                f"REVIEWED RUN REFUSED: held-out split has {len(chosen)} questions "
+                f"(< {man.get('min_heldout_to_open', MIN_HELDOUT)}); opening it would waste the "
+                "held-out set. Add reviewed questions, or pass --allow-small-heldout for a "
+                "wiring test."
+            )
     if not chosen:
         raise SystemExit(f"REVIEWED RUN REFUSED: the {split} split is empty")
     synthetic = any(str(r["reviewer_id"]).upper().startswith("SYNTHETIC") for r in rows)
@@ -413,6 +494,8 @@ def load_reviewed_inputs(corpus: Path, reviewed: Path, manifest: Path, split: st
                 "expected_status": STATUS_OF[kind],
                 "answerable": kind in ("answerable", "conflicting"),
                 "reference_facts": r.get("reference_facts") or [],
+                "supporting_passage_ids": sorted(r.get("supporting_passage_ids") or []),
+                "contradicting_passage_ids": sorted(r.get("contradicting_passage_ids") or []),
                 "supporting_doc_ids": sorted(
                     {x.split("#")[0] for x in r.get("supporting_passage_ids") or []}
                 ),
@@ -445,6 +528,7 @@ def cmd_run(a) -> Path:
             Path(reviewed),
             Path(a.manifest) if getattr(a, "manifest", None) else None,
             getattr(a, "split", None) or "heldout",
+            bool(getattr(a, "allow_small_heldout", False)),
         )
         reg_cases = json.loads((EVAL_DIR / "regression.json").read_text(encoding="utf-8"))
     else:
@@ -470,9 +554,11 @@ def cmd_run(a) -> Path:
             )
         cap = int(os.environ.get("EVIDENCE_TOKEN_CEILING", "0") or 0)
         gen.ceiling = TokenCeiling(cap)  # enforced inside the provider: covers this path too
-    elif a.generator in ("extractive", "extractive-v1"):
+    elif a.generator in ("extractive", "extractive-v2", "extractive-v1"):
         gen = generators.ExtractiveGenerator(
-            generators.DocFreq(docs_list), legacy_v1=a.generator == "extractive-v1"
+            generators.DocFreq(docs_list),
+            legacy_v1=a.generator == "extractive-v1",
+            legacy_conflicts=a.generator == "extractive-v2",
         )
     else:
         raise SystemExit(f"unknown generator {a.generator!r}")
@@ -481,11 +567,12 @@ def cmd_run(a) -> Path:
     if a.cache == "on":
         searcher.enable_caches(f"eval|{snapshot}")
     t_start = time.perf_counter()
+    top_docs = int(getattr(a, "top_docs", 5) or 5)
     all_recs: list[dict] = []
     warmup = max(0, int(getattr(a, "warmup", 0) or 0))
     for rep in range(-warmup, max(1, a.repeat)):
         for c in cases:
-            r = run_case(c, searcher, docs, snapshot, gen, ver, a.cache == "on")
+            r = run_case(c, searcher, docs, snapshot, gen, ver, a.cache == "on", top_docs)
             r["rep"], r["phase"] = rep, ("warmup" if rep < 0 else "measured")
             all_recs.append(r)
     # quality is scored once per question (first measured repetition): a repeated question is not
@@ -505,9 +592,32 @@ def cmd_run(a) -> Path:
     }
     summary["latency_ms"] = summarize(measured, by_id, reg)["latency_ms"]
     summary["tokens_all_repetitions"] = _token_totals(all_recs)
-    summary["failures_all_repetitions"] = sum(
-        r["status"] in ("generator_unavailable", "verification_unavailable") for r in measured
-    )
+    scoped = [r for r in measured if r["status"] != "declined_out_of_scope"]
+    outage = ("generator_unavailable", "verification_unavailable")
+    summary["availability"] = {
+        "attempts": len(scoped),  # every measured in-scope attempt; warm-up excluded
+        "outages": sum(r["status"] in outage for r in scoped),
+        "outages_by_case": {
+            k: sum(1 for r in scoped if r["id"] == k and r["status"] in outage)
+            for k in sorted({r["id"] for r in scoped if r["status"] in outage})
+        },
+    }
+    summary["failures_all_repetitions"] = summary["availability"]["outages"]
+    by_q: dict[str, set] = {}
+    for r in measured:
+        by_q.setdefault(r["id"], set()).add(r["status"])
+    summary["variability"] = {
+        "questions_with_changing_status": sorted(k for k, v in by_q.items() if len(v) > 1),
+        "note": "quality counts use the predeclared first measured repetition (rep 0); "
+        "this lists questions whose status differed across measured repetitions",
+    }
+    summary["evidence_digest"] = hashlib.sha256(
+        json.dumps(
+            sorted(
+                (r["id"], r.get("passage_ids_sent", [])) for r in recs if "passage_ids_sent" in r
+            )
+        ).encode()
+    ).hexdigest()[:12]
     summary["case_id_digest"] = hashlib.sha256(
         "\n".join(sorted(c["id"] for c in cases)).encode()
     ).hexdigest()[:12]
@@ -518,6 +628,8 @@ def cmd_run(a) -> Path:
         "eval_set_version": set_version or eval_set_version(),
         "eval_set_raw_version": None if set_version else eval_set_raw_version(),
         "canonicalization": CANON_RULE,
+        "scoring_version": SCORING_VERSION,
+        "quality_repetition": 0,
         "eval_set": set_label,
         **extra_cfg,
         "regression_version": file_hash(EVAL_DIR / "regression.json"),
@@ -525,7 +637,7 @@ def cmd_run(a) -> Path:
         "scope_versions": {n: file_hash(EVAL_DIR / n) for n in ("scope.json", "scope_unseen.json")},
         "generator": {"id": gen.id, "kind": gen.kind, "revision": gen.revision},
         "verifier": {"id": ver.id, "kind": ver.kind, "reviewed": ver.reviewed},
-        "prompt_version": generators.PROMPT_VERSION,
+        "prompt_version": getattr(gen, "prompt_version", None) or generators.PROMPT_VERSION,
         "schema_version": generators.SCHEMA_VERSION,
         "policy_version": policy.POLICY_VERSION,
         "decoding": (
@@ -535,7 +647,7 @@ def cmd_run(a) -> Path:
         ),
         "retrieval": {
             "mode": "bm25",
-            "top_docs": 5,
+            "top_docs": top_docs,
             "index": "BM25 over evals/answer/corpus.jsonl",
         },
         "index_snapshot": snapshot,
@@ -545,7 +657,20 @@ def cmd_run(a) -> Path:
         "status": "initial_baseline" if a.tag == "baseline" else "candidate",
     }
     d = runs.new_run_dir("answer-eval", cfg, root=RUNS_ROOT)
+    priv_dir = getattr(a, "private_answers", None)
+    if priv_dir:  # question and answer TEXT, for blinded human review only; never under runs/
+        pdir = Path(priv_dir)
+        if "runs" in pdir.resolve().parts:
+            raise SystemExit("--private-answers must be outside runs/ (shareable evidence)")
+        pdir.mkdir(parents=True, exist_ok=True)
+        with (pdir / f"{d.name}.answers.jsonl").open("w", encoding="utf-8") as fh:
+            for r in all_recs:
+                if r.get("_private") and r["phase"] == "measured" and r["rep"] == 0:
+                    fh.write(
+                        json.dumps({"id": r["id"], "status": r["status"], **r["_private"]}) + "\n"
+                    )
     for r in all_recs:
+        r.pop("_private", None)
         r.pop("claim_texts_for_scoring", None)  # question- and answer-text-free record
     (d / "records.jsonl").write_text(
         "\n".join(json.dumps(r) for r in all_recs) + "\n", encoding="utf-8"
@@ -689,6 +814,47 @@ REQUIRED_REVIEW = (
 )
 
 
+def _evidence_rules(i: int, r: dict) -> list[str]:
+    """Evidence must match the expected outcome: empty evidence is legitimate ONLY where the
+    question has no supporting passage (insufficient or out of scope)."""
+    kind = r.get("expected_answerability")
+    sup, con = r.get("supporting_passage_ids") or [], r.get("contradicting_passage_ids") or []
+    out = []
+    if kind in ("unanswerable", "out_of_scope") and (sup or con):
+        out.append(f"row {i}: {kind} must have empty evidence passage ids")
+    if kind == "answerable" and con:
+        out.append(f"row {i}: answerable must not list contradicting passages (use conflicting)")
+    if kind == "conflicting" and not (sup and con):
+        out.append(f"row {i}: conflicting needs supporting AND contradicting passage ids")
+    if r.get("disagreement") and not (r.get("resolution") and r.get("second_reviewer_id")):
+        out.append(f"row {i}: reviewer disagreement needs second_reviewer_id and a resolution")
+    return out
+
+
+def _components(rows: list[dict]) -> dict[str, str]:
+    """Question id -> component key. Questions that share a group OR any evidence passage are
+    joined, so related questions and shared evidence never straddle the split."""
+    parent: dict[str, str] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        parent[find(a)] = find(b)
+
+    for r in rows:
+        union("q:" + r["id"], "g:" + r["group"])
+        for pid in (r.get("supporting_passage_ids") or []) + (
+            r.get("contradicting_passage_ids") or []
+        ):
+            union("q:" + r["id"], "p:" + pid.split("#")[0])  # same document = shared evidence
+    return {r["id"]: find("q:" + r["id"]) for r in rows}
+
+
 def cmd_import(a) -> None:
     """Validate an independently reviewed file and freeze a group-disjoint split manifest."""
     rows = [
@@ -697,10 +863,11 @@ def cmd_import(a) -> None:
     errs, ids = [], set()
     for i, r in enumerate(rows, 1):
         miss = [k for k in REQUIRED_REVIEW if r.get(k) in (None, "", [])]
-        if r.get("expected_answerability") == "unanswerable":
+        if r.get("expected_answerability") in ("unanswerable", "out_of_scope"):
             miss = [m for m in miss if m not in ("reference_facts", "supporting_passage_ids")]
         if miss:
             errs.append(f"row {i}: missing {miss}")
+        errs += _evidence_rules(i, r)
         if r.get("review_status") != "reviewed":
             errs.append(
                 f"row {i}: review_status must be 'reviewed', got {r.get('review_status')!r}"
@@ -728,7 +895,11 @@ def cmd_import(a) -> None:
         if errs:
             raise SystemExit("IMPORT REJECTED:\n  " + "\n  ".join(errs))
     groups = sorted({r["group"] for r in rows})
-    heldout = {g for g in groups if int(hashlib.sha256(g.encode()).hexdigest(), 16) % 2 == 0}
+    comp = _components(rows)
+    held_c = {
+        c for c in set(comp.values()) if int(hashlib.sha256(c.encode()).hexdigest(), 16) % 2 == 0
+    }
+    heldout = {r["group"] for r in rows if comp[r["id"]] in held_c}
     manifest = {
         "version": file_hash(Path(a.file)),
         "canonicalization": CANON_RULE,
@@ -737,7 +908,22 @@ def cmd_import(a) -> None:
         "groups": len(groups),
         "development": sorted(r["id"] for r in rows if r["group"] not in heldout),
         "heldout": sorted(r["id"] for r in rows if r["group"] in heldout),
-        "rule": "split by group hash; related questions never straddle the split",
+        "rule": "split by hash of connected components (shared group or shared evidence "
+        "document); related questions never straddle the split",
+        "counts": {
+            sp: {
+                k: sum(
+                    1
+                    for r in rows
+                    if (comp[r["id"]] in held_c) == (sp == "heldout")
+                    and r["expected_answerability"] == k
+                )
+                for k in sorted({r["expected_answerability"] for r in rows})
+            }
+            for sp in ("development", "heldout")
+        },
+        "disagreements": sum(bool(r.get("disagreement")) for r in rows),
+        "min_heldout_to_open": MIN_HELDOUT,
     }
     Path(a.manifest_out).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"imported {len(rows)} rows; held-out {len(manifest['heldout'])}")
@@ -753,17 +939,27 @@ def cmd_doctor(a) -> None:
             "docs/generator_setup.md."
         )
     gen.ceiling = TokenCeiling(int(os.environ.get("EVIDENCE_TOKEN_CEILING", "0") or 0))
-    t = time.perf_counter()
-    ok, why = engine.canary(gen, HeuristicSupportVerifier())
+    runs_s, ok, why = [], False, "not_run"
+    for _ in range(2):  # the first call may include loading the model into memory
+        t = time.perf_counter()
+        ok, why = engine.canary(gen, HeuristicSupportVerifier())
+        runs_s.append(round(time.perf_counter() - t, 2))
+        if not ok:
+            break
     print(
         json.dumps(
             {
                 "generator": gen.id,
                 "local": gen.local,
+                "timeout_s": gen.timeout_s,
+                "json_mode": gen.json_mode,
+                "credential_sent": bool(gen._key),
                 "canary_ok": ok,
                 "canary_status": why,
-                "seconds": round(time.perf_counter() - t, 2),
-                "tokens_charged": gen.ceiling.used,
+                "first_call_s": runs_s[0],
+                "second_call_s": runs_s[1] if len(runs_s) > 1 else None,
+                "note": "first call may include model load; compare with the second for steady state",
+                "tokens_charged_estimate": gen.ceiling.used,
             }
         )
     )
@@ -780,10 +976,15 @@ def main(argv=None) -> None:
     r.add_argument("--tag", default="baseline")
     r.add_argument("--repeat", type=int, default=1, help="measured repetitions (all kept)")
     r.add_argument("--warmup", type=int, default=0, help="unmeasured repetitions (kept, labelled)")
+    r.add_argument("--top-docs", type=int, default=5, help="documents offered to the answer stage")
+    r.add_argument(
+        "--private-answers", help="write answer text for blinded review (git-ignored dir)"
+    )
     r.add_argument("--reviewed-set", help="reviewed JSONL (needs --corpus --manifest --split)")
     r.add_argument("--corpus")
     r.add_argument("--manifest")
     r.add_argument("--split", choices=("development", "heldout"))
+    r.add_argument("--allow-small-heldout", action="store_true", help="wiring tests only")
     d = sub.add_parser("render")
     d.add_argument("run_dir")
     d.add_argument("--out")

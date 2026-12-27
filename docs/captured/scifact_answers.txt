@@ -1,0 +1,19 @@
+Real SciFact corpus (public abstracts), variant A (BM25), extractive. Original questions, not benchmark queries.
+
+### Does regular aspirin use lower colorectal cancer risk?
+HTTP 200 status=answered reason=None request_id=eca4aaca1d2649f481e9d455804613af total_ms=27.3
+  claim: RESULTS Regular use of aspirin and/or NSAIDs was associated with lower risk of colorectal cancer (prevalence, 28% vs 38%; odds ratio [OR], 0.69 [95% CI, 0.64-0.74]; P = 6.2 × 10(-28)) compared with nonregular use.
+   cite [43334921#p2] "Association of aspirin and NSAID use with risk of colorectal cancer ac" chars 933-1146 matches stored abstract: True
+  claim: Regular use was associated with a lower risk of colorectal cancer among individuals with rs16973225-AA genotype (prevalence, 28% vs 38%; OR, 0.66 [95% CI, 0.62-0.71]; P = 1.9 × 10(-30)) but was not associated with risk of colorectal cancer among those with less common (9%) AC or CC genotypes (prevalence, 36% vs 39%; OR, 0.97 [95% CI, 0.78-1.20]; P = .76).
+   cite [43334921#p4] "Association of aspirin and NSAID use with risk of colorectal cancer ac" chars 1911-2268 matches stored abstract: True
+  claim: BACKGROUND Experimental studies in animals and observational studies in humans suggest that regular aspirin use may decrease the risk of colorectal adenomas, the precursors to most colorectal cancers.
+   cite [39903312#p0] "A randomized trial of aspirin to prevent colorectal adenomas in patien" chars 0-200 matches stored abstract: True
+
+### Does cognitive behavioural therapy help chronic insomnia?
+HTTP 200 status=answered reason=None request_id=d7dab6b80d2941c295172b99379efd4b total_ms=9.3
+  claim: CONTEXT Insomnia is a common condition in older adults and is associated with a number of adverse medical, social, and psychological consequences.
+   cite [5912283#p0] "Cognitive behavioral therapy vs zopiclone for treatment of chronic pri" chars 0-146 matches stored abstract: True
+
+### What is the boiling point of tungsten?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages request_id=645459240e35414aaa192bac62be8a18 total_ms=4.5
+  passages offered instead: ['20101846#p0', '20101846#p1', '24928817#p2']

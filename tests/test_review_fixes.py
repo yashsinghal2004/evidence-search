@@ -119,8 +119,8 @@ def test_contradicting_neighbour_sentence_vetoes_the_claim():
         (
             "Recruited 200 clinics.",
             "Recruited 200 patients across 4 clinics.",
-            False,
-        ),  # 200 patients vs clinics
+            True,
+        ),  # the 200 counts patients, not clinics (the earlier expectation here was wrong)
         ("Pain fell by 30%, across 12 wards.", "Pain fell by 12%, across 30 wards.", True),
         ("Raised by 5 percentage points.", "Raised by 5 percent.", True),
         ("Waiting fell by 2 days.", "Waiting fell by 48 hours.", False),
@@ -301,7 +301,11 @@ class _A:
 def test_unanswerable_cases_that_are_provider_failures_do_not_pass(pair):
     base, cand = copy.deepcopy(pair[1]), copy.deepcopy(pair[1])
     s = cand["s"]
-    s["counts"]["end_to_end_failures_included"] = s["counts"]["unanswerable"]
+    s["availability"] = {
+        "attempts": 81,
+        "outages": s["counts"]["unanswerable"] * 3,
+        "outages_by_case": {},
+    }
     s["abstention"]["correct_abstentions"] = 0
     r = run_compare(base, cand, CRIT)
     assert r["verdict"] == "fail" and "availability" in {
@@ -470,6 +474,7 @@ def _run(f, m, split="heldout", corpus=CORPUS):
                 corpus=str(corpus),
                 manifest=str(m),
                 split=split,
+                allow_small_heldout=True,
             ),
         )
     )
@@ -684,7 +689,7 @@ def test_doctor_runs_the_canary_against_a_local_endpoint(prov, monkeypatch, caps
     with pytest.raises(SystemExit):  # the stub returns no claims, so the canary must NOT pass
         evalrun.cmd_doctor(None)
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert out["canary_ok"] is False and out["local"] is True and out["tokens_charged"] > 0
+    assert out["canary_ok"] is False and out["local"] is True and out["tokens_charged_estimate"] > 0
 
 
 def test_generated_and_extractive_runs_see_identical_retrieved_evidence(

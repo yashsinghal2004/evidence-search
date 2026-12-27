@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .textnorm import DOWN, UP, content, stem
+from .textnorm import DOWN, STOP, UP, content, stem, tokens
 
 _CHANGE = frozenset(stem(w) for w in UP | DOWN) | {"change", "changed", "by", "within"}
 
@@ -70,6 +70,23 @@ class Quantity:
     noun: str = ""
     pp: bool = False  # "percentage points" is not a percent
     wide: frozenset = frozenset()  # every nearby content word (evidence side)
+    after: frozenset = frozenset()  # stems of the next few words: what is being counted
+
+
+_BREAK = frozenset(
+    "across in at from with to for by who whom which were was are is among within over under "
+    "between during after before per than".split()
+)
+
+
+def _phrase(toks: list[str]) -> list[str]:
+    """The counted noun phrase: up to three words after the number, ending at a preposition."""
+    out = []
+    for t in toks[:3]:
+        if t in STOP or t in _BREAK:
+            break
+        out.append(t)
+    return out
 
 
 def extract(text: str) -> list[Quantity]:
@@ -92,7 +109,7 @@ def extract(text: str) -> list[Quantity]:
             unit = "percent"
         if unit in UNITS:
             dim, factor = UNITS[unit]
-        elif unit:
+        elif unit and unit not in STOP:
             noun = unit
         # clause around the number: the outcome the number is attached to
         start, end = m.start(), m.end()
@@ -103,7 +120,12 @@ def extract(text: str) -> list[Quantity]:
         near = content(left[-60:]) - _CHANGE - {noun}
         far = content(right[:60]) - _CHANGE - {noun}
         ctx = frozenset(near or far)
-        out.append(Quantity(val, val * factor, dim, m.group(0).strip(), ctx, noun, pp, near | far))
+        nxt = frozenset(stem(t) for t in _phrase(tokens(low[end:])))
+        if noun:
+            nxt |= {stem(noun)}
+        out.append(
+            Quantity(val, val * factor, dim, m.group(0).strip(), ctx, noun, pp, near | far, nxt)
+        )
     return out
 
 
@@ -120,6 +142,13 @@ def check(claim: str, evidence: str) -> list[str]:
     for q in cq:
         same_value = [e for e in eq if e.raw_value == q.raw_value or e.value == q.value]
         match = [e for e in eq if _same(q, e)]
+        if match and q.dim is None and q.noun:
+            # a bare count is bound to what it counts: "200 clinics" is not "200 patients"
+            bound = [e for e in match if stem(q.noun) in e.after]
+            if not bound:
+                reasons.append("entity_mismatch")
+                continue
+            match = bound
         if not match:
             reasons.append("unit_mismatch" if same_value else "number_mismatch")
             continue

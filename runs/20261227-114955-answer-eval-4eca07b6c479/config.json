@@ -1,0 +1,44 @@
+{
+  "kind": "answer-eval",
+  "tag": "qwen25-3b-dev-prompt1",
+  "eval_set_version": "b43377773b92",
+  "eval_set_raw_version": "3010a8d2c573",
+  "canonicalization": "canon-1: UTF-8 BOM removed, CRLF and lone CR -> LF; digest = sha256 hex[:12]",
+  "scoring_version": "scoring-2",
+  "quality_repetition": 0,
+  "eval_set": "development (author-written, unreviewed)",
+  "regression_version": "4225014efda1",
+  "regression_raw_digest": "468845d76abb",
+  "scope_versions": {
+    "scope.json": "b6d6729811da",
+    "scope_unseen.json": "3c706f67ccfc"
+  },
+  "generator": {
+    "id": "provider:qwen2.5:3b-instruct",
+    "kind": "provider",
+    "revision": "qwen2.5:3b-instruct"
+  },
+  "verifier": {
+    "id": "heuristic-support-1",
+    "kind": "heuristic",
+    "reviewed": false
+  },
+  "prompt_version": "answer-prompt-1",
+  "schema_version": "answer-schema-1",
+  "policy_version": "policy-1",
+  "decoding": {
+    "temperature": 0,
+    "max_tokens": 400,
+    "timeout_s": 180.0
+  },
+  "retrieval": {
+    "mode": "bm25",
+    "top_docs": 5,
+    "index": "BM25 over evals/answer/corpus.jsonl"
+  },
+  "index_snapshot": "575177118db41dfd",
+  "cache_mode": "off",
+  "criteria_file": "70773f59460c",
+  "criteria_raw_digest": "157d8e6a8a68",
+  "status": "candidate"
+}
