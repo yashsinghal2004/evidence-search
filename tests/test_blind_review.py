@@ -17,6 +17,7 @@ def _answers(path, tag):
             "id": f"q{i}",
             "status": "answered",
             "question": f"question {i}",
+            "evidence": [{"passage_id": "e01#p0", "text": "frozen passage text"}],
             "claims": [
                 {"text": f"{tag} claim {i}", "citations": [{"passage_id": "e01#p0", "quote": "x"}]}
             ],

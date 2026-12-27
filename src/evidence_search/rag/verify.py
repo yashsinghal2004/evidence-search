@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import quantities, relations
+from . import binding, quantities, relations
 from .textnorm import (
     POPULATION,
     UNIVERSAL,
@@ -41,7 +41,9 @@ def _as_float(n: str):
 
 HEDGES = frozenset(
     "may might could possibly perhaps suggest suggests suggested whether potentially unclear "
-    "hypothesized hypothesised speculated".split()
+    "hypothesized hypothesised speculated hypothesis hypotheses rejected refuted disproved "
+    "disproven falsified contradicted claimed alleged assumed assumption denied unconfirmed "
+    "unproven".split()
 )
 
 
@@ -116,6 +118,11 @@ class HeuristicSupportVerifier:
         hedges = set(tokens(best)) & HEDGES
         if hedges - set(tokens(claim)):
             reasons.append("qualifier_dropped")
+        # R4d one cited sentence must carry the claim's subject, outcome and population
+        # (a subject from one source and an outcome from another is not a statement of either)
+        reasons.extend(
+            r for r in binding.claim_bound(claim, cited_texts, MIN_COVERAGE) if r not in reasons
+        )
         # R5 population / scope
         ctoks, etoks = set(tokens(claim)), set(tokens(evidence))
         if (ctoks & POPULATION) - etoks:

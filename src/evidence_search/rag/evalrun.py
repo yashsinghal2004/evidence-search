@@ -95,7 +95,12 @@ def run_case(
     verdict = policy.check_scope(q)
     rec = {"id": case["id"], "group": case["group"], "expected_status": case["expected_status"]}
     if not verdict.allowed:
-        rec.update(status="declined_out_of_scope", claims=[], timings_ms={"total": 0.0})
+        rec.update(
+            status="declined_out_of_scope",
+            claims=[],
+            timings_ms={"total": 0.0},
+            _private={"question": q, "claims": [], "evidence": []},
+        )
         return rec
     t = time.perf_counter()
     out = searcher.search(q, top_docs, "bm25")
@@ -130,6 +135,9 @@ def run_case(
         claim_texts_for_scoring=[cl.text for cl in resp.claims],
         _private={
             "question": q,
+            # the frozen evidence the answer stage was given, in order, so a reviewer judges
+            # claims against what the system saw even when it cited nothing
+            "evidence": [{"passage_id": p.id, "text": p.text} for p in pm.passages],
             "claims": [
                 {
                     "text": cl.text,
@@ -257,6 +265,20 @@ def run_scope_suite(name: str = "scope.json") -> dict:
         "should_allow": len(allow),
         "wrongly_declined": wrong,
         "unnecessary_refusals": len(wrong),
+    }
+
+
+def _token_summary(records: list[dict], scope: str) -> dict:
+    """Token totals with their denominators, so two totals are never compared unlabelled."""
+    inscope = [r for r in records if r["status"] != "declined_out_of_scope"]
+    reported = sum(
+        1 for r in inscope if isinstance((r.get("usage") or {}).get("input_tokens"), int)
+    )
+    return {
+        "scope": scope,
+        "attempts": len(inscope),
+        "attempts_reporting_usage": reported,
+        **_token_totals(inscope),
     }
 
 
@@ -591,7 +613,11 @@ def cmd_run(a) -> Path:
         "latency_measurements_total": len(measured),
     }
     summary["latency_ms"] = summarize(measured, by_id, reg)["latency_ms"]
+    # `tokens_all_repetitions` is the historical key and INCLUDES warm-up; the two explicit
+    # summaries below carry their own denominators (never compare across them)
     summary["tokens_all_repetitions"] = _token_totals(all_recs)
+    summary["tokens_measured"] = _token_summary(measured, "measured repetitions only")
+    summary["tokens_including_warmup"] = _token_summary(all_recs, "warm-up plus measured")
     scoped = [r for r in measured if r["status"] != "declined_out_of_scope"]
     outage = ("generator_unavailable", "verification_unavailable")
     summary["availability"] = {
@@ -683,6 +709,15 @@ def cmd_run(a) -> Path:
     return d
 
 
+def _tok_line(t) -> str:
+    if not t:
+        return "n/a (older run)"
+    return (
+        f"{t['input']} in / {t['output']} out / {t['cached_input']} cached-in over "
+        f"{t['attempts']} attempts ({t['attempts_reporting_usage']} reporting usage)"
+    )
+
+
 def _fr(x):
     return "n/a" if x is None else f"{x:.3f}"
 
@@ -765,7 +800,9 @@ def render_report(cfg: dict, s: dict, recs: list[dict], reg: list[dict]) -> str:
         "latency uses every measured repetition; warm-up is excluded.",
         "",
         f"Tokens (None = not reported), first pass: {s['tokens']}; all repetitions: "
-        f"{s.get('tokens_all_repetitions', 'n/a')}. Cost: not measured (no priced provider).",
+        f"measured only {_tok_line(s.get('tokens_measured'))}; including warm-up "
+        f"{_tok_line(s.get('tokens_including_warmup'))} (legacy key `tokens_all_repetitions` = "
+        f"{s.get('tokens_all_repetitions', 'n/a')}). Cost: not measured (no priced provider).",
         "",
         "## Per-case outcomes",
         "",

@@ -100,8 +100,7 @@ canary (a known question over a known passage) comes back as a checked, cited an
 * The support check is a **heuristic** (lexical coverage, numbers, negation, direction, population). It cannot catch paraphrased
   contradictions it has no rule for, and it has not been measured against human reviewers (none exist yet). Its output is labelled
   `automatic_check_unreviewed`.
-* A real generator was **not** tested: no approved local model or provider exists on this machine. The provider adapter is exercised
-  only against a local stub server. Behaviour under real model output, including prompt-injection robustness, is **pending**.
+* One real local generator (Qwen2.5 3B via Ollama) was run on the development set and in a live HTTP drill ([local_llm_experiment.md](local_llm_experiment.md)); no paid or hosted model was. Prompt-injection robustness of a real model is still **untested** beyond the scripted regression cases.
 * The scope check is a small regex heuristic. It declined all 20 personal-medical phrasings I wrote and refused 1 of 25 literature questions, but every phrasing was written by the same author as the rules; independent phrasings will find misses.
 * Rate limit and token ceiling are per-process; several replicas would need a shared store.
 * Redaction matches known secret shapes and the synthetic marker, not arbitrary secrets.
@@ -115,3 +114,12 @@ canary (a known question over a known passage) comes back as a checked, cited an
 .\.venv\Scripts\python -m pytest tests/test_answer.py tests/test_answer_eval.py tests/test_cache.py tests/test_ingest.py -q
 .\.venv\Scripts\python -m evidence_search.rag.evalrun run --tag candidate
 ```
+
+## PR #6 audit controls (added 2026-12-27)
+
+| Control | Where | Test |
+|---|---|---|
+| Claim must be stated by one cited sentence (subject, outcome, population; rejected/hypothesised statements not restated as fact) | `rag/binding.py`, `rag/verify.py` R4c/R4d | `tests/test_pr6_audit.py` (4 audit cases, valid controls, causal paraphrases) |
+| A response cut off by `max_tokens` is never parsed; typed `output_truncated`; usage charged as reported | `rag/generators.py` | `test_truncated_output_is_a_typed_outage...`, `test_wrong_shape_output_charges...` |
+| Review packet and aggregate refuse omitted, duplicated, mis-counted, altered, mixed synthetic/human or under-reviewed sheets; frozen evidence shown for every question | `rag/blind_review.py` | `tests/test_pr6_audit.py` (finding 3), `tests/test_blind_review.py` |
+| Published prose, run paths, token totals and provider commands must agree with the saved runs | `tests/test_docs_consistency.py` | itself |

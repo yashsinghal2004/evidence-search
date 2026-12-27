@@ -313,7 +313,21 @@ class ProviderGenerator:
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # noqa: S310
                     payload = json.loads(r.read(1_000_000))
-                text = payload["choices"][0]["message"]["content"]
+                choice = payload["choices"][0]
+                text = choice["message"]["content"]
+                u = payload.get("usage") or {}
+                usage = {
+                    "input_tokens": u.get("prompt_tokens"),
+                    "output_tokens": u.get("completion_tokens"),
+                    # None = provider reports no counter (unknown), 0 = measured zero
+                    "cached_input_tokens": (u.get("prompt_tokens_details") or {}).get(
+                        "cached_tokens"
+                    ),
+                }
+                if choice.get("finish_reason") == "length":
+                    # the model hit max_tokens mid-answer: never parse a cut-off JSON document
+                    settle(usage)  # the call happened; charge what it actually used
+                    raise GeneratorUnavailable("output_truncated")
                 obj = json.loads(_unfence(text))
             except TimeoutError as exc:
                 raise GeneratorUnavailable("timeout") from exc  # may have been billed
@@ -325,18 +339,12 @@ class ProviderGenerator:
                 code = "timeout" if "timed out" in str(exc) else "unreachable"
                 raise GeneratorUnavailable(code) from exc
             except (ValueError, KeyError, IndexError, TypeError) as exc:
+                if "usage" in locals():
+                    settle(usage)  # a reply arrived and was billed; its tokens are known
                 raise GeneratorUnavailable("malformed_output") from exc
-            u = payload.get("usage") or {}
             if not isinstance(obj, dict) or not isinstance(obj.get("claims"), list):
-                settle(u)  # the call happened and was billed even though the output is unusable
+                settle(usage)  # the call happened and was billed even though the output is unusable
                 raise GeneratorUnavailable("malformed_output")
-            cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
-            usage = {
-                "input_tokens": u.get("prompt_tokens"),
-                "output_tokens": u.get("completion_tokens"),
-                # None = provider reports no counter (unknown), 0 = measured zero
-                "cached_input_tokens": cached,
-            }
             settle(usage)
         finally:
             settle(None)  # any other exit after dispatch: charge the whole reservation

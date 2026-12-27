@@ -1,6 +1,6 @@
 # Answer evaluation (separate from retrieval)
 
-**Status: initial baseline on a development set. Not a held-out result, not human-reviewed, no real generator.** Retrieval nDCG is
+**Status: development-set evaluation. Not a held-out result, not human-reviewed. Extractive baseline and one local model (Qwen2.5 3B) measured; see [local_llm_experiment.md](local_llm_experiment.md).** Retrieval nDCG is
 reported only in the main README and [decision_record.md](decision_record.md); it is not in any table here.
 
 ## What was evaluated
@@ -14,7 +14,7 @@ reported only in the main README and [decision_record.md](decision_record.md); i
 * Scope suite `evals/answer/scope.json`: 10 personal-medical and 12 literature questions for the scope policy.
 * Comparison rules `configs/answer_criteria.json`, fixed before comparing (thresholds, reasons, minimum sample sizes).
 * Generators: `extractive-2` (candidate) and `extractive-1` (before-fix baseline, `--generator extractive-v1`). Verifier
-  `heuristic-support-1`, unreviewed. **No real generator ran**: none is approved or installed here.
+  `heuristic-support-1`, unreviewed. The initial baseline ran with extractive generators only; a real local model was run later (see the Local-LLM round below).
 
 Reference checks are automatic: status matches, every claim cites a gold supporting document, every reference fact is stated by a
 claim with the same polarity. Each denominator includes generator or verifier failures (0 occurred).
@@ -86,8 +86,7 @@ These are single observations from the same tool that is being evaluated. They s
 The extractive baseline can only return one existing sentence per claim. A generator is worth its added latency, token cost and
 extra failure modes only if it (a) combines two passages into one short statement (for example summarising a conflict), **and**
 (b) does so without lowering the supported-claim rate or raising false refusals beyond the tolerances in
-`configs/answer_criteria.json`. This was **not measured**: no real generator was available. What remains unknown: whether any model
-improves on `extractive-2`, how it behaves under real prompt injection, and what it costs.
+`configs/answer_criteria.json`. At the initial baseline this was not measured. The later local-model run (Qwen2.5 3B, development set) did not improve on extractive and failed the comparator ([local_llm_experiment.md](local_llm_experiment.md)). Still unknown: behaviour under real prompt injection and cost with a priced provider.
 
 ## Held-out, human-reviewed track (pending, needs people)
 
@@ -109,9 +108,17 @@ improves on `extractive-2`, how it behaves under real prompt injection, and what
 .\.venv\Scripts\python -m evidence_search.rag.evalrun render <run dir> --out report.md   # regenerate the report from records
 ```
 
-Real generator (blocked until you approve one): start any OpenAI-compatible server on loopback, then
-`$env:EVIDENCE_GENERATOR_URL='http://127.0.0.1:PORT/v1/chat/completions'; $env:EVIDENCE_GENERATOR_MODEL='<name>'` and request
-`{"mode":"generated"}`. `python -m evidence_search.rag.evalrun run --generator provider --tag <name>` then runs the same cases and retrieved passages through that endpoint (same denominators, token counts from the provider's usage field, `null` when it reports none) and exits with `BLOCKED: no generator configured` plus the smallest next step when nothing is configured. Its path is tested only against a local stub server (`tests/test_answer_eval.py`); no real model has produced a number.
+Real generator (any OpenAI-compatible server on loopback; the measured configuration is in [local_llm_experiment.md](local_llm_experiment.md)):
+
+```powershell
+$env:EVIDENCE_GENERATOR_URL = "http://127.0.0.1:11434/v1/chat/completions"
+$env:EVIDENCE_GENERATOR_MODEL = "qwen2.5:3b-instruct"
+$env:EVIDENCE_GENERATOR_PROMPT = "answer-prompt-2"
+$env:EVIDENCE_GENERATOR_TIMEOUT_S = "180"
+.\.venv\Scripts\python -m evidence_search.rag.evalrun run --generator provider --tag <name> --warmup 1 --repeat 3
+```
+
+The provider run uses the same cases and retrieved passages (same denominators; token counts come from the provider).
 
 ## Local-LLM round (2026-12-27): fresh baseline, a failure on real abstracts, one change
 

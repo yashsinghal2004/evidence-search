@@ -1,0 +1,137 @@
+# Live generated-answer capture: Qwen2.5 3B (Q4_K_M) via local Ollama, fallback DISABLED
+# captured 2026-12-27 on the author's machine (Windows, CPU/GTX 1650). Nothing here is tuned on test labels.
+# Settings: answer-prompt-2, JSON mode, provider timeout 180 s, EVIDENCE_GENERATOR_MAX_TOKENS=800, mode=generated,
+# allow_extractive_fallback=false. Generated text appears only in this capture, never in runs/.
+# Every request made in the sessions below is listed; none was dropped for being a failure.
+
+## A. /v1/answer/config on the isolated API (:18000) confirms the prompt in use
+{
+ "generation_enabled": true,
+ "generator": {
+  "id": "provider:qwen2.5:3b-instruct",
+  "kind": "provider"
+ },
+ "prompt_version": "answer-prompt-2",
+ "limits": {
+  "answer_concurrency": 1,
+  "answer_queue": 2,
+  "timeout_s": 200.0,
+  "provider_timeout_s": 180.0,
+  "max_provider_attempts": 3
+ }
+}
+
+## B. Real SciFact abstracts, variant A (BM25): original questions, COLD request first
+(the model was unloaded with `ollama stop` immediately before; cold = model load + generation)
+
+
+### cold: Does cognitive behavioural therapy help chronic insomnia?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=17784 generation_ms=17698 request_id=2e827d827fb448198f6dd4f06079935b
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['5912283#p0', '5912283#p1', '5912283#p2', '5912283#p3', '5912283#p4']
+
+## C. Same API, WARM requests (real SciFact abstracts)
+### warm: Does cognitive behavioural therapy help chronic insomnia?
+HTTP 200 status=insufficient_evidence reason=no_supported_claims mode=generated wall_ms=13964 generation_ms=13871 request_id=f155f3e2f130421eb42d6bc649c913eb
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['5912283#p0', '5912283#p1', '5912283#p2', '5912283#p3', '5912283#p4'] | message: 
+
+### warm: Does regular aspirin use lower colorectal cancer risk?
+HTTP 200 status=insufficient_evidence reason=no_supported_claims mode=generated wall_ms=11070 generation_ms=10987 request_id=ac65f5e35f2e469688150c2b2b62fec1
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['43334921#p0', '43334921#p1', '43334921#p2', '43334921#p3', '43334921#p4'] | message: 
+
+### warm: Does smoking increase the risk of lung cancer?
+HTTP 200 status=insufficient_evidence reason=no_supported_claims mode=generated wall_ms=11869 generation_ms=11785 request_id=cac54135d9804128bbb91b94ad50fecc
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['12145359#p0', '12145359#p1', '12145359#p3', '26067999#p4', '26067999#p11'] | message: 
+
+### warm: Does exercise reduce symptoms of depression?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=6663 generation_ms=6575 request_id=782781bd8ae948d7b8654c5d24f33dfd
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['13883546#p0', '13883546#p2', '31495049#p0', '31495049#p1', '24159217#p0'] | message: 
+
+### warm: Is vitamin D supplementation associated with fracture risk?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=6829 generation_ms=6742 request_id=a91d1004300a43f9a399d2d29088d9de
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['23267371#p1', '23267371#p2', '21553394#p0', '21553394#p2', '21553394#p3'] | message: 
+
+### warm: What is the boiling point of tungsten?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=8316 generation_ms=8215 request_id=bc819b502f604554a8fd7dc45ecf14ff
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['20101846#p0', '20101846#p1', '24928817#p2', '17101262#p1', '25938251#p0'] | message:
+
+### warm: Does metformin reduce cancer risk in diabetic patients?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=8205 generation_ms=8108 request_id=b399e8b90bd5440b835e776a79d48cc9
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['33960383#p3', '7873737#p0', '7873737#p1', '7873737#p2', '7873737#p3'] | message: 
+
+### warm: Do statins lower the risk of cardiovascular events?
+HTTP 200 status=insufficient_evidence reason=no_supported_claims mode=generated wall_ms=9839 generation_ms=9733 request_id=bb757de64f9341f8b4cd06927e21fddb
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['5698494#p0', '5698494#p1', '5698494#p2', '5698494#p3', '1287809#p1'] | message: 
+
+### warm: Does breastfeeding protect against childhood obesity?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=6467 generation_ms=6329 request_id=c3ce4ce67e224e0bb6c0e32728aea29a
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['25878014#p2', '24269361#p0', '13441037#p0', '13441037#p1', '2248870#p0'] | message: 
+
+### warm: Is obesity a risk factor for breast cancer?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=6533 generation_ms=6400 request_id=787a3dfe2f734b3a9ed81b76be43fa2b
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['25973484#p0', '25973484#p2', '4886637#p0', '4886637#p1', '4886637#p2'] | message: 
+
+### warm: Does vitamin C prevent the common cold?
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=6150 generation_ms=6066 request_id=8b502300227e4b0f991a2292f89b83ad
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['34121231#p0', '34121231#p1', '34121231#p2', '34121231#p3', '23267371#p0'] | message: 
+
+### warm: Does hypertension increase the risk of stroke?
+HTTP 200 status=generator_unavailable reason=unreachable mode=source_only wall_ms=13738 generation_ms=0 request_id=d2466ffb335a439eb39c4a57d4f94afe
+  sources offered: ['23627419#p0', '23627419#p2', '23983289#p1', '23983289#p2', '16180601#p1'] | message: Generation is unavailable. The retrieved passages are listed instead; search still works.
+
+## D. Invented demo fixture (NOT real abstracts): success, abstentions, controlled outage and recovery
+## isolated API :18001 -> my forwarding proxy :18434 -> local Ollama; stopping the proxy (by PID) is the outage; Ollama is never touched
+
+### warm: does slow-wave sleep support memory consolidation
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=553 generation_ms=477 request_id=c826f4e4de1540b099b9aac5289cb269
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['d01#p0', 'd02#p0'] | message: 
+
+### warm: does caffeine shorten reaction time
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=844 generation_ms=775 request_id=13e5a6fae3394ad3a8cfbd50a58f8d78
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['d03#p0', 'd09#p0'] | message: 
+
+### warm: does lunar gravity change origami folding
+HTTP 200 status=insufficient_evidence reason=no_answer_in_passages mode=generated wall_ms=621 generation_ms=550 request_id=32ceecd55a0e47788ebaee7dd5f96acd
+  generator: provider:qwen2.5:3b-instruct
+  sources offered: ['d10#p0'] | message: 
+
+--- OUTAGE (proxy stopped)
+
+### during: does slow-wave sleep support memory consolidation
+HTTP 200 status=generator_unavailable reason=unreachable mode=source_only wall_ms=2147 generation_ms=0 request_id=597152b6d14f44ee86193f159444eb78
+  sources offered: ['d01#p0', 'd02#p0'] | message: Generation is unavailable. The retrieved passages are listed instead; search still works.
+search HTTP 200 95 ms results=2
+
+--- RECOVERY (proxy restarted, canary-gated restore)
+restore HTTP 200 {"enabled": true, "canary": "ok"}
+
+### after: does slow-wave sleep support memory consolidation
+HTTP 200 status=answered reason=None mode=generated wall_ms=1863 generation_ms=1801 request_id=0f1bdd4f299d40b789697467ca2de620
+  generator: provider:qwen2.5:3b-instruct
+  claim: Slow-wave sleep supports the consolidation of declarative memory.
+   cite [d01#p0] chars 0-65: 'Slow-wave sleep supports the consolidation of declarative memory.'
+
+## What these captures show (and do not)
+- Real abstracts: 0 of 12 warm requests and the cold request produced a shown answer. Outcomes were abstention
+  (no_answer_in_passages), claims withheld by the checks (no_supported_claims), one transient Ollama HTTP 500 reported as
+  generator_unavailable/unreachable. Two replayed causes: the model attributed a real quote to the wrong passage id
+  (altered_quote, rejected before verification) and cited sentences that never state the claim (unbound_terms).
+- Demo fixture (invented abstracts): the slow-wave-sleep claim was answered with a verbatim citation (d01#p0, chars 0-65) in
+  3 of 4 attempts across the sessions; the caffeine question was abstained although a supporting passage was offered.
+- Outage: stopping the isolated proxy gave generator_unavailable with source_only passages and /v1/search still HTTP 200;
+  after restart, the canary-gated restore returned enabled=true / canary ok and the next answer was generated again.
+- Timings: cold 15.7 to 17.8 s; warm real-abstract requests 6 to 14 s (about 1.2k tokens of passages per request);
+  warm fixture requests 0.5 to 2.1 s. Single stream, shared machine: indicative only.

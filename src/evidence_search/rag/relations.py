@@ -15,6 +15,12 @@ from .textnorm import STOP, stem, tokens
 
 _PASSIVE_MARK = "by"
 _COMPARATIVE = frozenset("than".split())
+# a side of the relation ends at a preposition or time word: "memory improved AFTER training"
+# does not make "training" the object of "improved"
+_BOUNDARY = frozenset(
+    "after before during in on at with within over among following without between via "
+    "under since while when whereas although because".split()
+)
 
 
 def _is_relation(tok: str) -> bool:
@@ -22,11 +28,20 @@ def _is_relation(tok: str) -> bool:
 
 
 def _sides(words: list[str], i: int, span: int = 4) -> tuple[set[str], set[str]]:
-    left = {stem(w) for w in words[max(0, i - span) : i] if w not in STOP}
+    left_words = words[max(0, i - span) : i]
+    for k in range(len(left_words) - 1, -1, -1):  # keep only the words after the last boundary
+        if left_words[k] in _BOUNDARY:
+            left_words = left_words[k + 1 :]
+            break
+    left = {stem(w) for w in left_words if w not in STOP}
     right_words = words[i + 1 : i + 1 + span]
     passive = bool(right_words) and right_words[0] == _PASSIVE_MARK
     if passive:
         right_words = right_words[1:]
+    for k, w in enumerate(right_words):  # keep only the words before the first boundary
+        if w in _BOUNDARY:
+            right_words = right_words[:k]
+            break
     right = {stem(w) for w in right_words if w not in STOP}
     return (right, left) if passive else (left, right)  # (agent side, patient side)
 
