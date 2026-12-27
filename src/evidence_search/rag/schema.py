@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 NOTICE = (
     "Reports what the retrieved abstracts state. It does not establish that a finding is true, "
@@ -70,8 +72,16 @@ class AnswerResponse(BaseModel):
 
 class AnswerRequest(BaseModel):
     question: str = Field(max_length=500)
+    # earlier questions of the same conversation, oldest first; used only to resolve a follow-up
+    # ("what about older adults?") into a standalone retrieval query. Optional and additive.
+    history: list[Annotated[str, StringConstraints(max_length=500)]] = Field(
+        default_factory=list, max_length=4
+    )
     mode: str = Field(default="extractive", pattern="^(extractive|generated)$")
     allow_extractive_fallback: bool = False
+    # when mode=generated and the generator finds no supported claim, show the verified extractive
+    # answer instead, labelled mode=extractive_fallback / reason=generator_abstained
+    fallback_on_abstain: bool = False
     variant: str | None = Field(default=None, max_length=16, pattern="^[A-Za-z0-9_]+$")
     max_passages: int = Field(default=8, ge=1, le=12)
     client: str = Field(default="api", pattern="^(api|ui|bench|eval)$")

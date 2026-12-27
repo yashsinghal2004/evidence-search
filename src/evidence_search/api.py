@@ -23,7 +23,7 @@ from pathlib import Path
 
 import psutil
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .admission import Admission, Overloaded
@@ -33,9 +33,11 @@ from .rag import engine as rag_engine
 from .rag import generators as rag_gen
 from .rag import passages as rag_passages
 from .rag import policy as rag_policy
+from .rag import query as rag_query
+from .rag import select as rag_select
 from .rag.limits import RateLimiter, TokenCeiling
+from .rag.nli import NliSupportVerifier, verifier_from_env
 from .rag.schema import AnswerRequest, AnswerResponse
-from .rag.verify import HeuristicSupportVerifier
 from .service import ModeUnavailable
 from .types import MAX_QUERY_CHARS, MAX_TOP_K, MIN_TOP_K, InvalidRequest
 from .variants import VariantRegistry
@@ -333,7 +335,9 @@ def create_app(
     docs_by_id = getattr(first.searcher, "docs", None) or {}  # test stubs may carry no documents
     snapshot = rag_passages.snapshot_id(docs_by_id.values()) if docs_by_id else "none"
     provider = generator if generator is not None else rag_gen.ProviderGenerator.from_env()
-    check = verifier or HeuristicSupportVerifier()
+    check = verifier or verifier_from_env()
+    if isinstance(check, NliSupportVerifier):
+        check.warm()  # a missing or broken model then fails closed per request, with a reason
     extractive = rag_gen.ExtractiveGenerator(rag_gen.DocFreq(docs_by_id.values()))
     answer_adm = Admission(_env_int("ANSWER_CONCURRENCY", 1), _env_int("ANSWER_QUEUE", 2))
     answer_timeout = float(os.environ.get("ANSWER_TIMEOUT_S", 20))
@@ -354,6 +358,17 @@ def create_app(
     app.state.provider = provider
     _shutdown_answer = answer_adm.shutdown
     lim = rag_engine.Limits(max_provider_attempts=_env_int("ANSWER_MAX_ATTEMPTS", 3))
+    # --- opt-in retrieval-side options (all default off; each was measured before it is offered)
+    multi_n = max(0, min(_env_int("EVIDENCE_MULTI_QUERY", 0), 3))
+    rewriter = rag_query.ProviderRewriter.from_provider(provider)
+    if rewriter is not None:
+        rewriter.timeout_s = max(1.0, min(5.0, answer_timeout / 4))
+    sel_mode = os.environ.get("EVIDENCE_PASSAGE_SELECTION", "lexical")
+    ce = getattr(first.searcher, "reranker", None) if sel_mode == "cross-encoder" else None
+    sel_relevance = rag_select.cross_encoder_relevance(ce) if ce is not None else None
+    sel_label = "cross_encoder" if sel_relevance else "lexical"
+    mmr_lambda = float(os.environ.get("EVIDENCE_PASSAGE_MMR") or 0) or None
+    overlap = max(0, min(_env_int("EVIDENCE_PASSAGE_OVERLAP", 0), 2))
 
     @app.get("/v1/answer/config")
     def answer_config():
@@ -386,6 +401,10 @@ def create_app(
 
     @app.post("/v1/answer", response_model=AnswerResponse)
     async def answer(req: AnswerRequest, request: Request):
+        return await run_answer(req, request)
+
+    async def run_answer(req: AnswerRequest, request: Request, emit=None):
+        """Shared by /v1/answer and /v1/answer/stream; `emit(event, data)` reports stages."""
         t_req = time.perf_counter()
         request_id = uuid.uuid4().hex
         caller = request.client.host if request.client else "local"
@@ -403,7 +422,9 @@ def create_app(
             )
         if not question:
             return blocked(request_id, 422, "empty_question", "Ask a non-blank question.")
-        verdict = rag_policy.check_scope(question)
+        history = [h.strip() for h in req.history if h.strip()]
+        # a personal-medical turn earlier in the conversation keeps the follow-up out of scope too
+        verdict = rag_policy.check_scope(" ".join([*history, question]))
         if not verdict.allowed:
             metrics.inc("es_answer_total", status="declined_out_of_scope", mode="none", reason="-")
             return AnswerResponse(
@@ -428,22 +449,42 @@ def create_app(
         held = True
         try:
             t_ret = time.perf_counter()
-            sres = await search(
-                SearchRequest(
-                    query=question,
+            query, q_method, extra_queries = question, "none", []
+            if history or multi_n:  # blocking rewriter calls run off the event loop
+                query, q_method = await asyncio.to_thread(
+                    rag_query.condense, question, history, rewriter
+                )
+                if multi_n:
+                    extra_queries = await asyncio.to_thread(
+                        rag_query.variants, query, rewriter, multi_n
+                    )
+
+            def search_req(text: str) -> SearchRequest:
+                return SearchRequest(
+                    query=text,
                     mode="auto",
                     variant=req.variant,
                     top_k=5,
                     client="ui_compare" if req.client == "ui" else "api",
                 )
-            )
+
+            sres = await search(search_req(query))
+            ranked = [[r.id for r in sres.results]]
+            for extra in extra_queries:  # multi-query: same retriever, fused with RRF
+                ranked.append([r.id for r in (await search(search_req(extra))).results])
+            doc_ids = rag_query.fuse_rankings(ranked, 5)
             retrieval_ms = (time.perf_counter() - t_ret) * 1000
-            pm = rag_passages.build_passage_map(
-                question,
-                [r.id for r in sres.results],
-                docs_by_id,
-                snapshot,
-                max_passages=req.max_passages,
+            pm = await asyncio.to_thread(
+                lambda: rag_passages.build_passage_map(
+                    query,
+                    doc_ids,
+                    docs_by_id,
+                    snapshot,
+                    max_passages=req.max_passages,
+                    relevance=sel_relevance,
+                    mmr_lambda=mmr_lambda,
+                    overlap=overlap,
+                )
             )
             retrieval = {
                 "requested_variant": sres.requested_variant,
@@ -454,6 +495,9 @@ def create_app(
                 "checkpoint_fingerprint": sres.checkpoint_fingerprint,
                 "index_snapshot": snapshot,
                 "provisional": sres.provisional,
+                "query_method": q_method,  # none | rules | llm
+                "query_variants": len(extra_queries),
+                "passage_selection": sel_label,
             }
             base = {
                 "cache_lookup": sres.timings_ms.get("cache_lookup"),
@@ -461,6 +505,15 @@ def create_app(
                 "search_queue_wait": sres.timings_ms.get("queue_wait"),
                 "reranking": sres.timings_ms.get("rerank"),
             }
+            if emit is not None:
+                emit(
+                    "retrieval",
+                    {
+                        "request_id": request_id,
+                        "retrieval": retrieval,
+                        "sources": [s.model_dump() for s in rag_engine.sources_of(pm)],
+                    },
+                )
             use_provider = req.mode == "generated"
             unavailable = None
             if use_provider and (provider is None or not gen_state["enabled"]):
@@ -471,7 +524,7 @@ def create_app(
 
             def job(gen, label):
                 return rag_engine.compose(
-                    question,
+                    query,
                     pm,
                     gen,
                     check,
@@ -501,6 +554,29 @@ def create_app(
                     resp = await run(gen, label, left())
                     if use_provider and resp.status == "generator_unavailable":
                         unavailable = resp.reason or "generator_unavailable"
+                    elif (
+                        use_provider
+                        and req.fallback_on_abstain
+                        and resp.status == "insufficient_evidence"
+                        and resp.reason in ("no_answer_in_passages", "no_supported_claims")
+                    ):
+                        # the model found nothing it could support; the verbatim extractive
+                        # answer gets the same checks and is shown under its own label
+                        try:
+                            if not held:
+                                await answer_adm.acquire(2.0)
+                                held = True
+                            alt = await run(extractive, "extractive", min(10.0, max(1.0, left())))
+                            if alt.status in ("answered", "conflicting_evidence"):
+                                alt.mode, alt.reason = "extractive_fallback", "generator_abstained"
+                                alt.message = (
+                                    "The generator found no supported claim; these are verbatim "
+                                    "extractive sentences, not generated text."
+                                )
+                                resp = alt
+                                fallback_note = "abstain_fallback"
+                        except (Overloaded, asyncio.TimeoutError):
+                            pass
                 except asyncio.TimeoutError:
                     unavailable = "timeout"
             if unavailable is not None:
@@ -555,6 +631,48 @@ def create_app(
         finally:
             if held:
                 answer_adm.release()
+
+    def _sse(event: str, data) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=True)}\n\n"
+
+    @app.post("/v1/answer/stream")
+    async def answer_stream(req: AnswerRequest, request: Request):
+        """Server-sent events in stages: `retrieval` (the sources, as soon as they are chosen),
+        then each VERIFIED claim, then `done`. Generated text is never streamed token by token:
+        a claim is shown only after it has passed the citation and support checks."""
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def worker():
+            try:
+                res = await run_answer(req, request, lambda ev, d: queue.put_nowait((ev, d)))
+            except Exception as exc:  # noqa: BLE001 - never leak the message
+                queue.put_nowait(("error", {"error": type(exc).__name__}))
+                res = None
+            queue.put_nowait(("__result__", res))
+
+        task = asyncio.create_task(worker())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+
+        async def events():
+            yield _sse("status", {"stage": "started"})
+            while True:
+                ev, data = await queue.get()
+                if ev == "__result__":
+                    res = data
+                    break
+                yield _sse(ev, data)
+            if isinstance(res, JSONResponse):
+                yield _sse("blocked", {"http_status": res.status_code, **json.loads(res.body)})
+            elif res is not None:
+                for c in res.claims:
+                    yield _sse("claim", c.model_dump())
+                for d in res.disagreements:
+                    yield _sse("disagreement", d.model_dump())
+                yield _sse("done", res.model_dump(exclude={"claims", "disagreements", "sources"}))
+
+        return StreamingResponse(
+            events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+        )
 
     if admin:
 

@@ -166,7 +166,9 @@ def run_case(
 PINNED_CORPUS = EVAL_DIR / "corpus.jsonl"
 
 
-def run_regression(cases: list[dict], docs=None, snapshot=None, docs_list=None) -> list[dict]:
+def run_regression(
+    cases: list[dict], docs=None, snapshot=None, docs_list=None, verifier=None
+) -> list[dict]:
     """Deterministic invariant checks with scripted (test-double) proposals.
 
     The fixtures are written against the pinned development corpus, so they ALWAYS run against
@@ -196,7 +198,7 @@ def run_regression(cases: list[dict], docs=None, snapshot=None, docs_list=None) 
                 rc["question"],
                 pm,
                 gen,
-                HeuristicSupportVerifier(),
+                verifier or HeuristicSupportVerifier(),
                 request_id=rc["id"],
                 mode_label="extractive",
             )
@@ -220,7 +222,11 @@ def run_regression(cases: list[dict], docs=None, snapshot=None, docs_list=None) 
             {"claims": rc["claims"]} if "raises" not in rc else None,
             raises=RuntimeError(rc["raises"]) if "raises" in rc else None,
         )
-        ver = FlakyVerifier(True) if rc.get("verifier") == "fail" else HeuristicSupportVerifier()
+        ver = (
+            FlakyVerifier(True)
+            if rc.get("verifier") == "fail"
+            else (verifier or HeuristicSupportVerifier())
+        )
         resp = engine.compose(
             rc["question"], pm, gen, ver, request_id=rc["id"], mode_label="test_double"
         )
@@ -542,6 +548,14 @@ def load_reviewed_inputs(
     return docs_list, cases, label, extra, file_hash(Path(reviewed)) + "|" + split
 
 
+def verifier_by_name(name: str):
+    if name == "heuristic":
+        return HeuristicSupportVerifier()  # module-level name: tests inject outages through it
+    from .nli import verifier_from_env
+
+    return verifier_from_env({"EVIDENCE_VERIFIER": name})
+
+
 def cmd_run(a) -> Path:
     reviewed = getattr(a, "reviewed_set", None)
     if reviewed:
@@ -584,7 +598,7 @@ def cmd_run(a) -> Path:
         )
     else:
         raise SystemExit(f"unknown generator {a.generator!r}")
-    ver = HeuristicSupportVerifier()
+    ver = verifier_by_name(getattr(a, "verifier", "heuristic"))
     searcher = Searcher(docs_list)
     if a.cache == "on":
         searcher.enable_caches(f"eval|{snapshot}")
@@ -602,7 +616,7 @@ def cmd_run(a) -> Path:
     # warm-up repetitions are kept in records.jsonl, labelled, and excluded from latency.
     recs = [r for r in all_recs if r["phase"] == "measured" and r["rep"] == 0]
     measured = [r for r in all_recs if r["phase"] == "measured"]
-    reg = run_regression(reg_cases, docs, snapshot, docs_list)
+    reg = run_regression(reg_cases, docs, snapshot, docs_list, ver)
     by_id = {c["id"]: c for c in cases}
     summary = summarize(recs, by_id, reg)
     summary["repetitions"] = {
@@ -1010,6 +1024,12 @@ def main(argv=None) -> None:
     r = sub.add_parser("run")
     r.add_argument("--generator", default="extractive")
     r.add_argument("--cache", choices=("off", "on"), default="off")
+    r.add_argument(
+        "--verifier",
+        choices=("heuristic", "nli", "nli-tolerant"),
+        default="heuristic",
+        help="support check used for every claim (the regression suite uses it too)",
+    )
     r.add_argument("--tag", default="baseline")
     r.add_argument("--repeat", type=int, default=1, help="measured repetitions (all kept)")
     r.add_argument("--warmup", type=int, default=0, help="unmeasured repetitions (kept, labelled)")

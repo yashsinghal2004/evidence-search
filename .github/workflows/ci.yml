@@ -22,6 +22,8 @@ jobs:
       # Real-weight tests SKIP here (artifacts are not in git); -rs prints every skip reason.
       - run: pytest -q -rs
       - run: python -m evidence_search.smoke
+      - name: Verifier comparison on the labelled pairs (heuristic only; the NLI rows need weights)
+        run: python -m evidence_search.rag.verifier_eval --no-nli
       - name: Offline answer demo (supported answer, abstention, verifier outage)
         run: python -m evidence_search.demo
       - name: Answer evaluation on the development set, then the release comparator (offline)
@@ -96,6 +98,7 @@ jobs:
         run: |
           python tasks.py verify-models
           python tasks.py doctor --strict
+          python -m evidence_search.models_cmd verify --lock configs/models.verifier.lock.json
       - name: real weights, parity, G provenance (missing artifacts FAIL here, never skip)
-        run: REQUIRE_REAL_ARTIFACTS=1 HF_HUB_OFFLINE=1 pytest -q -rs tests/test_variants_real.py
+        run: REQUIRE_REAL_ARTIFACTS=1 HF_HUB_OFFLINE=1 pytest -q -rs tests/test_variants_real.py tests/test_rag_upgrade.py
       # Official test-set scoring is NEVER run in CI.
