@@ -1,0 +1,24 @@
+
+== 1. supported answer (extractive, verbatim sentences)
+status: answered  mode: extractive  reason: None
+request_id: a5ed335d21bd4b31ad9a4960f74539d3
+  claim: Higher dietary fiber intake increased gut microbiome diversity over eight weeks.
+    source [d08#p0] Gut microbiome diversity and diet: 'Higher dietary fiber intake increased gut microbiome diversity over eight weeks.' (chars 0-80)
+  retrieval: A index 4c137d478a957413  timings(ms): cache_lookup=skipped, retrieval=1.44, search_queue_wait=0.0, reranking=skipped, generation=0.16, verification=0.37, total_answer=0.65, total=3.07
+
+== 2. abstention
+status: insufficient_evidence  mode: extractive  reason: no_answer_in_passages
+request_id: 7a363c6e800642559b8e55dcdc9b273d
+  passages shown instead: ['d10#p0']
+  retrieval: A index 4c137d478a957413  timings(ms): cache_lookup=skipped, retrieval=0.53, search_queue_wait=0.0, reranking=skipped, generation=0.06, verification=0.0, total_answer=0.07, total=1.09
+
+== 3. verifier unavailable (test double): no unchecked claim is released
+status: verification_unavailable  mode: source_only  reason: verifier_unavailable
+request_id: 848b938af4954a218e2974d0f6838a49
+  passages shown instead: ['d08#p0', 'd09#p0', 'd03#p0']
+  retrieval: A index 4c137d478a957413  timings(ms): cache_lookup=skipped, retrieval=1.19, search_queue_wait=0.0, reranking=skipped, generation=0.15, verification=0.07, total_answer=0.33, total=2.51
+
+search while the verifier is down: HTTP 200
+
+Generator used in all three: none (extractive rules; test-double verifier).
+demo: OK

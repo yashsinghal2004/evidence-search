@@ -23,3 +23,14 @@ Limits (stated so nobody over-reads a pass): the rubric is lexical. It does not 
 direction beyond the listed words, or study design, and "supported" means "the abstract says this", not "this is true". The verdict
 label is `automatic_check_unreviewed`. A model-based verifier would plug into the same `verify(claim, cited_texts)` interface but
 would need its own agreement study with human reviewers before being relied on; none has been run.
+
+## Added checks (local-LLM round)
+
+| # | Item | Fails when |
+|---|---|---|
+| R2 (revised) | Quantities | a measured number differs in value, unit (after exact conversions such as 48 hours = 2 days), percent vs percentage points, the thing counted (200 patients is not 200 clinics) or the outcome it measures |
+| R4b | Role reversal | "A outperformed B" is claimed as "B outperformed A" (same relation word, sides swapped; needs distinct entity words, otherwise the check does not decide) |
+| R4c | Dropped qualifier | the evidence sentence is hedged (may, might, suggests, whether) and the claim states it as fact |
+| E1 | Enclosing sentence | a short quote supports the claim but the complete sentence around it does not (e.g. "There was no evidence that ...") |
+| E2 | Citation relevance | a cited passage neither supports the claim by itself nor is needed for it: it is removed from the claim |
+| E3 | On the question | a claim shares no content word with the question (instruction text echoed from a passage) |

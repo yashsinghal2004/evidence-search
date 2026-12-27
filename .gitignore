@@ -20,3 +20,6 @@ progress/
 # local instruction files
 01_Evidence_Search.md
 Evidence_Search_Finish.md
+
+# private review material (question and answer text, reviewer sheets, unblinding keys)
+private_review/

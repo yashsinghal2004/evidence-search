@@ -70,6 +70,7 @@ select = ["E", "F", "I", "B", "UP"]
 "src/evidence_search/rag/engine.py" = ["E501"]
 "tests/test_answer*.py" = ["E501"]  # long fixture sentences
 "tests/test_review_fixes.py" = ["E501"]
+"tests/test_llm_trust.py" = ["E501"]
 "src/evidence_search/rag/compare.py" = ["E501"]
 "tests/test_ingest.py" = ["E501"]
 "src/evidence_search/rag/feedback_review.py" = ["E501"]

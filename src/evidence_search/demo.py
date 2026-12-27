@@ -64,6 +64,7 @@ def call(app, path: str, body: dict) -> tuple[int, dict]:
 
 def _show(title: str, j: dict) -> None:
     print(f"\n== {title}\nstatus: {j['status']}  mode: {j['mode']}  reason: {j.get('reason')}")
+    print(f"request_id: {j.get('request_id')}")
     for c in j["claims"]:
         print(f"  claim: {c['text']}")
         for ct in c["citations"]:

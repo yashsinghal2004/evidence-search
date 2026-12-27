@@ -116,6 +116,11 @@ TASKS: dict[str, tuple[str, list[list[str]], str]] = {
         [mod("rag.evalrun", "run")],
         "all",
     ),
+    "llm-doctor": (
+        "is the local generator ready? (needs EVIDENCE_GENERATOR_URL and _MODEL)",
+        [mod("rag.evalrun", "doctor")],
+        "none",
+    ),
     "answer-compare": (
         "pass / fail / insufficient_evidence between two answer-eval runs (--baseline --candidate)",
         [mod("rag.compare")],

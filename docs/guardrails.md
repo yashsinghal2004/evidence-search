@@ -68,6 +68,17 @@ Deterministic regression (15 scripted cases in `evals/answer/regression.json`): 
 | Conflict integrity | malformed pairs yield `generator_unavailable/malformed_conflicts`; any dropped claim withholds its partners | 16 parametrized tests |
 | Token budget | atomic reserve before dispatch, settle on reported usage, conservative charge when unreported, shared by API and evaluation runner | 6 tests incl. a 12-thread race |
 
+## Added in the local-LLM round
+
+| Control | What it enforces | Test |
+|---|---|---|
+| Enclosing sentence | a short quote cannot launder "no evidence that ..." or a hedge ("may", "whether") | `test_llm_trust.py::test_qualifier_in_the_enclosing_sentence...` |
+| Citation relevance | an irrelevant extra citation is removed; two supportive ones stay | `::test_irrelevant_extra_citation...` |
+| Role reversal | "A outperformed B" is not accepted as "B outperformed A" (heuristic; limits in `rag/relations.py`) | `::test_reversed_comparison...` |
+| Counted entity, exact conversions | 200 patients is not 200 clinics; 48 hours = 2 days is accepted, 12 ms vs 12 s is not | `::test_counted_entity...`, `::test_conversions...` |
+| On the question | a claim sharing no content word with the question (echoed instructions) is withheld | `::test_instruction_embedded_in_a_passage...` |
+| Availability | every measured in-scope attempt counts toward a zero outage budget | `test_eval_integrity.py` |
+
 ## One request, one id, one set of timings
 
 Every answer carries a `request_id`, the actual retrieval variant, fallback reason, data/model version and index snapshot, and

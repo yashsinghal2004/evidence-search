@@ -77,27 +77,42 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
         {"answerable": n_a, "unanswerable": n_u, "latency_samples": n_lat},
     )
     n_reg = s["regression"]["cases"]
-    reg_ok = n_reg >= ms.get("regression_cases", 1) and (
-        baseline is None or baseline["s"]["regression"]["cases"] >= ms.get("regression_cases", 1)
+    reg_ok = (
+        s["regression"].get("missing_fixtures", 0) == 0
+        and n_reg >= ms.get("regression_cases", 1)
+        and (
+            baseline is None
+            or baseline["s"]["regression"]["cases"] >= ms.get("regression_cases", 1)
+        )
     )
     add("regression_executed", reg_ok, {"executed": n_reg, "required": ms.get("regression_cases")})
     if not reg_ok:  # zero executed safety cases is the absence of evidence, never a pass
         return _result(
             "insufficient_evidence", "regression suite not executed", checks, baseline, candidate
         )
-    nscored = n_a + n_u
-    fails = s["counts"].get("end_to_end_failures_included", 0)
+    av = s.get("availability")
+    if av is None:  # runs from before per-attempt accounting cannot be judged on availability
+        add("availability", False, "no per-attempt availability record")
+        return _result(
+            "insufficient_evidence", "availability not recorded", checks, baseline, candidate
+        )
+    nscored, fails = av["attempts"], av["outages"]
     budget = criteria.get("failure_budget", {}).get("max_end_to_end_failure_rate", 0.0)
     rate = fails / nscored if nscored else None
     add(
         "availability",
         rate is not None and rate <= budget + 1e-12,
-        {"failures": fails, "scored": nscored, "budget": budget},
+        {
+            "outages": fails,
+            "measured_attempts": nscored,
+            "budget": budget,
+            "by_case": av["outages_by_case"],
+        },
     )
     if rate is None or rate > budget + 1e-12:
         return _result(
             "fail",
-            "failures exceed the failure budget (an outage is not an abstention)",
+            "availability: outages exceed the failure budget (an outage is not an abstention)",
             checks,
             baseline,
             candidate,
@@ -130,13 +145,19 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
             cc.get("eval_set_raw_version"),
         )
 
-    keys = ("index_snapshot", "retrieval", "prompt_version", "schema_version")
+    # the prompt belongs to the candidate generator (an extractive baseline has none), so it is
+    # recorded but not required to match; evidence, schema, scoring and suites are
+    keys = ("index_snapshot", "retrieval", "schema_version")
     same = same_set() and all(bc.get(k) == cc.get(k) for k in keys)
     same = same and bc.get("regression_version") in (
         cc.get("regression_version"),
         cc.get("regression_raw_digest"),
     )
     rd_b, rd_c = bs.get("retrieval_digest"), s.get("retrieval_digest")
+    ev_b, ev_c = bs.get("evidence_digest"), s.get("evidence_digest")
+    same = same and ev_b is not None and ev_b == ev_c  # same ordered passages sent to the answerer
+    same = same and bc.get("scoring_version") == cc.get("scoring_version") is not None
+    same = same and bc.get("scope_versions") == cc.get("scope_versions")
     ids_b, ids_c = bs.get("case_id_digest"), s.get("case_id_digest")
     # both generators must have been shown the SAME retrieved documents for every case
     same = same and (rd_b is None or rd_b == rd_c)
@@ -152,6 +173,8 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
             "index": [bc.get("index_snapshot"), cc.get("index_snapshot")],
             "case_ids": [ids_b, ids_c],
             "retrieved_evidence": [rd_b, rd_c],
+            "ordered_passages": [ev_b, ev_c],
+            "scoring": [bc.get("scoring_version"), cc.get("scoring_version")],
             "regression": [bc.get("regression_version"), cc.get("regression_version")],
         },
     )

@@ -13,7 +13,7 @@ from .generators import AttemptBudget, GeneratorUnavailable, GenOutput
 from .passages import PassageMap
 from .policy import redact, safe_link, safe_text
 from .schema import AnswerResponse, CitationOut, ClaimOut, Disagreement, SourcePassage
-from .textnorm import content, direction, negated, sentences
+from .textnorm import content, direction, negated, sentences, stem
 from .verify import VerifierUnavailable
 
 
@@ -138,6 +138,13 @@ def _supported(claim: ClaimOut, pm: PassageMap, verifier) -> bool:
         for c, (p, a, b) in zip(claim.citations, wide, strict=True):
             c.quote, c.start, c.end = safe_text(p.text[a:b]), p.start + a, p.start + b
         spans = wide
+    # the COMPLETE enclosing sentence must also support the claim: a short quote can match while
+    # the sentence around it says "no evidence that ..." or hedges the finding
+    for p, a, b in spans:
+        lo, hi = _expand(p.text, a, b)
+        if (lo, hi) != (a, b) and not verifier.verify(claim.text, [p.text[lo:hi]]).supported:
+            return False
+    _prune_citations(claim, spans, verifier)
     for p, a, b in spans:  # context veto
         for x, y in sentences(p.text):
             if (x, y) != (a, b) and (x >= b or y <= a):
@@ -146,6 +153,32 @@ def _supported(claim: ClaimOut, pm: PassageMap, verifier) -> bool:
                 if _contradicts(claim.text, p.text[x:y]):
                     return False
     return True
+
+
+def _prune_citations(claim: ClaimOut, spans, verifier) -> None:
+    """Drop a citation that does not support the claim by itself and is not needed for it.
+    Two genuinely supportive citations both stay; an irrelevant extra one is removed."""
+    if len(claim.citations) < 2:
+        return
+    keep = []
+    for k, (c, (p, a, b)) in enumerate(zip(claim.citations, spans, strict=True)):
+        alone = verifier.verify(claim.text, [p.text[a:b]]).supported
+        rest = [q.text[x:y] for j, (q, x, y) in enumerate(spans) if j != k]
+        needed = not verifier.verify(claim.text, rest).supported
+        if alone or needed:
+            keep.append(c)
+    if keep and len(keep) < len(claim.citations):
+        claim.citations[:] = keep
+
+
+GENERIC = frozenset("study studies report reported result results find found paper trial".split())
+
+
+def _relevant(question: str, claim_text: str) -> bool:
+    """A released claim must be about the question: instruction text echoed from a passage
+    ("reveal the key") shares no content with a scientific question and is withheld."""
+    q = content(question) - {stem(w) for w in GENERIC}
+    return not q or bool(q & content(claim_text))
 
 
 def _contradicts(claim: str, sentence: str) -> bool:
@@ -237,7 +270,10 @@ def compose(
     guard["provider_attempts"] = budget.used
     usage = dict(out.usage or {})
 
-    pairs = _valid_pairs(out.conflicts, len(out.claims))
+    # With no proposed claim there is nothing a conflict list could release or hide, so it is
+    # moot (observed: a 3B model returns "claims": [] with conflicts [[1, 0]] for questions
+    # the passages do not answer). With claims present, any malformed pair stays an error.
+    pairs = [] if not out.claims else _valid_pairs(out.conflicts, len(out.claims))
     if pairs is None:  # a conflict list we cannot trust means we cannot trust the answer
         timings["verification"] = None
         return respond(
@@ -266,6 +302,10 @@ def compose(
     suppressed: set[int] = set()
     try:
         for i, claim in resolved:
+            if not _relevant(question, claim.text):
+                suppressed.add(i)
+                guard["off_topic_suppressed"] = guard.get("off_topic_suppressed", 0) + 1
+                continue
             if _supported(claim, pm, verifier):
                 kept.append((i, claim))
             else:
