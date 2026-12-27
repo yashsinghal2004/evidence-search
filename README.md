@@ -99,23 +99,25 @@ Offline demo output (14 invented fixture abstracts; **extractive**, no model, no
 | does lunar gravity change origami folding | `insufficient_evidence` | no claim; the retrieved passages are listed |
 | same question, verifier down | `verification_unavailable` | no unchecked claim; passages listed; `/v1/search` still 200 |
 
-**No real language model was run.** The default is extractive (verbatim sentences). A provider adapter exists for any OpenAI-compatible
-endpoint, off unless `EVIDENCE_GENERATOR_URL` and `EVIDENCE_GENERATOR_MODEL` are set (non-loopback hosts also need
-`EVIDENCE_ALLOW_EXTERNAL_GENERATOR=1`); it was exercised only against a local stub server. Outcomes are distinct (`answered`,
-`insufficient_evidence`, `conflicting_evidence`, `declined_out_of_scope`, `generator_unavailable`, `verification_unavailable`,
-`blocked`) and a fallback is always labelled. The support check is a heuristic and is labelled unreviewed.
+The default is extractive (verbatim sentences). A provider adapter for any OpenAI-compatible endpoint is off unless
+`EVIDENCE_GENERATOR_URL` and `EVIDENCE_GENERATOR_MODEL` are set (non-loopback hosts also need `EVIDENCE_ALLOW_EXTERNAL_GENERATOR=1`).
+One real local model was run through it: Qwen2.5 3B via Ollama, on the development set and in a live HTTP drill
+([local_llm_experiment.md](docs/local_llm_experiment.md)). Set `EVIDENCE_GENERATOR_PROMPT=answer-prompt-2` to reproduce the
+published candidate (the default is `answer-prompt-1`). It did not beat extractive, so generation stays opt-in. Outcomes are
+distinct (`answered`, `insufficient_evidence`, `conflicting_evidence`, `declined_out_of_scope`, `generator_unavailable`,
+`verification_unavailable`, `blocked`) and a fallback is always labelled. The support check is a heuristic and is labelled unreviewed.
 
 | Topic | Result (details and run directories in the linked page) |
 |---|---|
-| Independent audit response | every audit finding reproduced, fixed and pinned by tests; what remains pending (no real generator run, no reviewer data): [review_response.md](docs/review_response.md), [generator_setup.md](docs/generator_setup.md) |
-| Guardrails | 15 scripted regression cases, 0 violations; 210 new tests since the answer layer (answer 40, evaluation 14, cache 11, ingestion 12, feedback 3, audit regressions 75, local-LLM round 55 of which 2 are opt-in real-model checks); control-to-test table, threat model, remaining risks: [guardrails.md](docs/guardrails.md) |
+| Independent audit response | every audit finding reproduced, fixed and pinned by tests; what remains pending (no reviewer data): [review_response.md](docs/review_response.md), [pr6_audit_response.md](docs/pr6_audit_response.md), [generator_setup.md](docs/generator_setup.md) |
+| Guardrails | 15 scripted regression cases, 0 violations; 528 tests in the suite in total, 2 of them opt-in real-model checks that skip without a server; control-to-test table, threat model, remaining risks: [guardrails.md](docs/guardrails.md) |
 | Answer quality (development set, 29 author-written cases on invented abstracts, **not held-out, not human-reviewed**) | extractive-2: 19/19 correct, 0 unsupported citations shown, 8/8 correct abstentions, answer rate 19/27. The first version scored 15/19 with 6 unsupported pairs: [answer_evaluation.md](docs/answer_evaluation.md), [feedback_regression.md](docs/feedback_regression.md) |
 | Release comparator | `pass` / `fail` / `insufficient_evidence` against rules in `configs/answer_criteria.json`; verdict on the two runs: pass with a "development-set evidence" note |
 | Caching | exact-match embedding and result caches, **off by default**: result hits cost ~0.2 ms, P95 did not move, repeat rate in real use is unknown: [caching_decision.md](docs/caching_decision.md) |
 | Incremental ingestion | see [ingestion.md](docs/ingestion.md) |
 
-Pending (needs you): an approved real generator and its behavioural run, the 40-60 question independently reviewed set, and real
-feedback. Exact commands: [answer_evaluation.md](docs/answer_evaluation.md#reproduce).
+Pending (needs people): independently reviewed questions (a blinded packet and protocol are ready:
+[review_protocol.md](docs/review_protocol.md)), a held-out split, and real feedback.
 
 ## Real SciFact setup (needs models and indexes)
 ```bash
@@ -192,7 +194,7 @@ stops being enough.
 ## Limitations
 Small, clustered validation split; one seed; laptop hardware with the load generator on the same host; the official test set was
 inspected once; D1 epoch 3 never ran (interrupted); SciFact judgments are sparse, so unjudged relevant papers count as misses;
-the screenshot and examples come from the validation split; no live deployment exists. For answers: no real generator was run, the support check is a heuristic, and the answer evaluation is a development set written by the author (no independent reviewer).
+the screenshot and examples come from the validation split; no live deployment exists. For answers: one 3B local model was measured on a development set and lost to extractive; no hosted model was used; the support check is a heuristic; the answer evaluation is a development set written by the author (no independent reviewer).
 
 ## Continuous integration
 Pushes and pull requests run lint, the unit and HTTP tests, the offline smoke test, a wheel build checked from an empty directory, a Docker

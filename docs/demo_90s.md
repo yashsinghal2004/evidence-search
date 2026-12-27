@@ -34,4 +34,4 @@ and the CBT answer is an introductory sentence, not an answer. That is the extra
 
 Set the generator variables there, restart `tasks.py serve`, and use mode **Generated**. Recovery drill: stop the model service, ask
 again (labelled `generator_unavailable`, search unaffected), restart it, and `POST /admin/generation {"action":"restore"}` runs the
-canary before generation is re-enabled. **Not captured yet: no model is installed.**
+canary before generation is re-enabled. A real capture (success, abstentions, a controlled outage and recovery) is in [captured/live_generated_demo.txt](captured/live_generated_demo.txt). On the real SciFact abstracts the 3B model produced no shown answer in 13 requests; on the invented demo fixture it answered a slow-wave-sleep question with a verbatim citation.

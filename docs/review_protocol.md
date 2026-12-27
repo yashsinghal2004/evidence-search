@@ -32,6 +32,7 @@ Choose the generator, prompt version, decoding settings and criteria **before** 
 config, and do not change them afterwards. Tune only on `--split development`.
 
 ```powershell
+$env:EVIDENCE_GENERATOR_PROMPT = "answer-prompt-2"   # freeze the prompt version with the rest of the configuration
 .\.venv\Scripts\python -m evidence_search.rag.evalrun run --generator provider --reviewed-set evals\answer\reviewed.jsonl `
     --corpus evals\answer\reviewed_corpus.jsonl --manifest evals\answer\reviewed_manifest.json --split heldout --tag qwen25-3b-heldout `
     --private-answers private_review\answers
@@ -47,13 +48,16 @@ systems on the same split, then:
     --b private_review\answers\<provider run>.answers.jsonl --passages evals\answer\reviewed_corpus.jsonl `
     --out private_review\pilot1 --seed 7
 ```
+Both answer files must cover **exactly the same questions** (including out-of-scope ones, which stay in the sheet with
+`scope_case: true`), be asked the same question text and have been given the same ordered evidence; otherwise `make-packet` stops.
 Give reviewers **only** `private_review\pilot1\sheet.jsonl`. Each question shows two answers, X and Y, in a random order per
-question, with the source documents. For each question the reviewer fills:
+question, with the **frozen retrieved evidence** (every passage the answer stage was given, in order, whether or not either answer
+cited it, so an abstention can be judged too). For each question the reviewer fills:
 
 | Field | Values |
 |---|---|
-| `claims_support_X`, `claims_support_Y` | one entry per claim: `supported`, `partly_supported`, `unsupported` (does the cited text say it?) |
-| `citations_relevant_X`, `citations_relevant_Y` | `true` / `false`: are the cited passages the ones that matter? |
+| `claims_support_X`, `claims_support_Y` | **exactly one entry per displayed claim**: `supported`, `partly_supported`, `unsupported` (does the cited text say it?); `[]` when the answer shows no claim |
+| `citations_relevant_X`, `citations_relevant_Y` | `true` / `false`: are the cited passages the ones that matter? `null` when the answer shows no claim |
 | `omissions` | free text (stays private; never aggregated) |
 | `abstention` | `appropriate`, `should_have_answered`, `should_have_abstained`, `not_applicable` |
 | `preferred` | `X`, `Y`, `tie`, `neither`: which answer better serves the question |
@@ -63,10 +67,14 @@ question, with the source documents. For each question the reviewer fills:
 .\.venv\Scripts\python -m evidence_search.rag.blind_review aggregate --out-dir private_review\pilot1 `
     --save docs\human_review_aggregate.json private_review\pilot1\done_reviewer1.jsonl
 ```
-The aggregate contains counts only. Incomplete or invalid sheets are rejected, never filled in. `private_review/` is git-ignored;
+The aggregate contains counts only. A sheet is rejected, never repaired, when it: omits a required question; repeats a question or
+reuses a reviewer/question pair; has a rating count that differs from the number of claims shown (the expected counts are stored in
+`key.json`, not read back from the sheet, and an edited answer is detected); has more than one reviewer id; or mixes synthetic and
+human reviewers. `--min-reviewers N` (default 1) refuses an aggregate with fewer reviewers. The aggregate reports how many
+out-of-scope cases were included and labels itself `SYNTHETIC wiring test` when every reviewer id starts with `SYNTHETIC`. `private_review/` is git-ignored;
 only the aggregate may be committed.
 
 ## 4. What exists today
 
-Implemented and tested with **synthetic** rows only (`tests/test_blind_review.py`, `tests/test_eval_integrity.py`). No reviewers,
+Implemented and tested with **synthetic** rows only (`tests/test_blind_review.py`, `tests/test_eval_integrity.py`, `tests/test_pr6_audit.py`). No reviewers,
 labels or preferences exist, so every human-evaluation number in this repository is absent by design.

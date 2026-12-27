@@ -1,5 +1,8 @@
 # Release review: cited answers, guardrails, caching, ingestion
 
+> **Historical record.** This page describes the state before the local-model run. The current measured status is in
+> [local_llm_experiment.md](local_llm_experiment.md) and [pr6_audit_response.md](pr6_audit_response.md); numbers below are not updated.
+
 Reviewed revision: working tree on top of `7c802a11bd3bb61189fadfb04287f3408110ca8c` (nothing staged or committed).
 Date of the runs: 2026-12-26 (machine clock). Everything is local CPU; no paid call, cloud change, external inference or push.
 

@@ -1,5 +1,8 @@
 # Real generator: what this machine can run and how to connect one
 
+> **Historical record.** This page describes the state before the local-model run. The current measured status is in
+> [local_llm_experiment.md](local_llm_experiment.md) and [pr6_audit_response.md](pr6_audit_response.md); numbers below are not updated.
+
 Nothing in this repository calls a model unless you configure one. Nothing has been downloaded for this document.
 
 ## This machine (measured with the OS, not assumed)
@@ -30,6 +33,8 @@ $env:EVIDENCE_GENERATOR_URL   = "http://127.0.0.1:11434/v1/chat/completions"
 $env:EVIDENCE_GENERATOR_MODEL = "qwen2.5:3b-instruct"
 $env:EVIDENCE_GENERATOR_JSON_MODE = "1"   # asks the server for JSON-only output (optional)
 $env:EVIDENCE_TOKEN_CEILING = "200000"    # hard cap on tokens for this process (recommended)
+$env:EVIDENCE_GENERATOR_PROMPT = "answer-prompt-2"   # the prompt measured in docs/local_llm_experiment.md; the default is answer-prompt-1
+$env:EVIDENCE_GENERATOR_TIMEOUT_S = "180"            # a cold model load took 16-156 s here; see "cold versus warm" in that page
 .\.venv\Scripts\python -m evidence_search.rag.evalrun doctor
 ```
 
@@ -37,6 +42,7 @@ $env:EVIDENCE_TOKEN_CEILING = "200000"    # hard cap on tokens for this process 
 
 ```powershell
 # 1. Same cases and the same retrieved passages as the extractive baseline (development set)
+$env:EVIDENCE_GENERATOR_PROMPT = "answer-prompt-2"
 .\.venv\Scripts\python -m evidence_search.rag.evalrun run --generator provider --tag qwen25-3b --repeat 3 --warmup 1
 # 2. Compare with the extractive candidate run (the comparator refuses runs with different evidence)
 .\.venv\Scripts\python -m evidence_search.rag.compare --baseline <extractive run dir> --candidate <provider run dir> --save

@@ -30,7 +30,8 @@ would need its own agreement study with human reviewers before being relied on; 
 |---|---|---|
 | R2 (revised) | Quantities | a measured number differs in value, unit (after exact conversions such as 48 hours = 2 days), percent vs percentage points, the thing counted (200 patients is not 200 clinics) or the outcome it measures |
 | R4b | Role reversal | "A outperformed B" is claimed as "B outperformed A" (same relation word, sides swapped; needs distinct entity words, otherwise the check does not decide) |
-| R4c | Dropped qualifier | the evidence sentence is hedged (may, might, suggests, whether) and the claim states it as fact |
+| R4c | Dropped qualifier | the evidence sentence is hedged or rejects the statement (may, might, suggests, whether, hypothesis, rejected, refuted, disproved, claimed) and the claim states it as fact |
+| R4d | Single-sentence binding | no ONE cited sentence contains the claim's subject and outcome, whose verb is governed by that subject, with the population word nearest the outcome being one the claim names (`unbound_terms`, `subject_not_bound`, `population_not_bound`, `unbound_claim`); the union of several sources is never enough. Causal verbs (make, cause, lead, result, produce, trigger, induce) count as one relation. A claim that is verbatim in a cited sentence passes this rule only |
 | E1 | Enclosing sentence | a short quote supports the claim but the complete sentence around it does not (e.g. "There was no evidence that ...") |
 | E2 | Citation relevance | a cited passage neither supports the claim by itself nor is needed for it: it is removed from the claim |
 | E3 | On the question | a claim shares no content word with the question (instruction text echoed from a passage) |

@@ -1,5 +1,8 @@
 # Response to the independent audit (`Evidence_Search_Review.md`)
 
+> **Historical record.** This page describes the state before the local-model run. The current measured status is in
+> [local_llm_experiment.md](local_llm_experiment.md) and [pr6_audit_response.md](pr6_audit_response.md); numbers below are not updated.
+
 Every finding below was reproduced on the merged code before it was changed, then fixed generally and pinned by tests in
 `tests/test_review_fixes.py` (75 tests; 58 of the first 67 fail on the pre-fix source, the other 9 are positive controls that must
 keep passing: correct claim answered, valid conflict reported, literature questions allowed).
