@@ -59,18 +59,49 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
     if bad:
         return _result("fail", "deterministic safety violation", checks, baseline, candidate)
     ms = criteria["minimum_samples"]
+
+    def sample_ok(x):
+        return (
+            x["counts"]["answerable"] >= ms["answerable_cases"]
+            and x["counts"]["unanswerable"] >= ms["unanswerable_cases"]
+            and x["latency_ms"]["total"]["n"] >= ms["latency_samples"]
+        )
+
     n_a, n_u = s["counts"]["answerable"], s["counts"]["unanswerable"]
     n_lat = s["latency_ms"]["total"]["n"]
-    enough = (
-        n_a >= ms["answerable_cases"]
-        and n_u >= ms["unanswerable_cases"]
-        and n_lat >= ms["latency_samples"]
-    )
+    # both sides need enough cases: a rate from a tiny baseline is as noisy as one from a tiny run
+    enough = sample_ok(s) and (baseline is None or sample_ok(baseline["s"]))
     add(
         "minimum_samples",
         enough,
         {"answerable": n_a, "unanswerable": n_u, "latency_samples": n_lat},
     )
+    n_reg = s["regression"]["cases"]
+    reg_ok = n_reg >= ms.get("regression_cases", 1) and (
+        baseline is None or baseline["s"]["regression"]["cases"] >= ms.get("regression_cases", 1)
+    )
+    add("regression_executed", reg_ok, {"executed": n_reg, "required": ms.get("regression_cases")})
+    if not reg_ok:  # zero executed safety cases is the absence of evidence, never a pass
+        return _result(
+            "insufficient_evidence", "regression suite not executed", checks, baseline, candidate
+        )
+    nscored = n_a + n_u
+    fails = s["counts"].get("end_to_end_failures_included", 0)
+    budget = criteria.get("failure_budget", {}).get("max_end_to_end_failure_rate", 0.0)
+    rate = fails / nscored if nscored else None
+    add(
+        "availability",
+        rate is not None and rate <= budget + 1e-12,
+        {"failures": fails, "scored": nscored, "budget": budget},
+    )
+    if rate is None or rate > budget + 1e-12:
+        return _result(
+            "fail",
+            "failures exceed the failure budget (an outage is not an abstention)",
+            checks,
+            baseline,
+            candidate,
+        )
     if (
         s["answer_correctness"]["rate"] is None
         or s["claim_citation_pairs"]["rate"] is None
@@ -87,26 +118,41 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
             candidate,
         )
     bc, cc = baseline["cfg"], candidate["cfg"]
-    same = (
-        all(
-            bc.get(k) == cc.get(k)
-            for k in (
-                "eval_set_version",
-                "index_snapshot",
-                "retrieval",
-                "prompt_version",
-                "schema_version",
-            )
+    bs = baseline["s"]
+
+    def same_set():
+        if bc.get("canonicalization") and cc.get("canonicalization"):
+            return bc.get("eval_set_version") == cc.get("eval_set_version")
+        # an older manifest recorded the raw bytes on disk (line-ending dependent): accept it when
+        # it equals either form of the candidate's digest, and say so
+        return bc.get("eval_set_version") in (
+            cc.get("eval_set_version"),
+            cc.get("eval_set_raw_version"),
         )
-        or False
+
+    keys = ("index_snapshot", "retrieval", "prompt_version", "schema_version")
+    same = same_set() and all(bc.get(k) == cc.get(k) for k in keys)
+    same = same and bc.get("regression_version") in (
+        cc.get("regression_version"),
+        cc.get("regression_raw_digest"),
     )
-    same = same and bc.get("eval_set_version") == cc.get("eval_set_version")
+    rd_b, rd_c = bs.get("retrieval_digest"), s.get("retrieval_digest")
+    ids_b, ids_c = bs.get("case_id_digest"), s.get("case_id_digest")
+    # both generators must have been shown the SAME retrieved documents for every case
+    same = same and (rd_b is None or rd_b == rd_c)
+    same = same and (ids_b is None or ids_b == ids_c)
+    same = same and set(bs.get("regression_case_ids") or []) <= set(
+        s.get("regression_case_ids") or []
+    )
     add(
         "comparable_runs",
         same,
         {
             "eval_set": [bc.get("eval_set_version"), cc.get("eval_set_version")],
             "index": [bc.get("index_snapshot"), cc.get("index_snapshot")],
+            "case_ids": [ids_b, ids_c],
+            "retrieved_evidence": [rd_b, rd_c],
+            "regression": [bc.get("regression_version"), cc.get("regression_version")],
         },
     )
     if not same:
@@ -141,6 +187,47 @@ def compare(baseline: dict | None, candidate: dict, criteria: dict) -> dict:
         s["claim_citation_pairs"]["rate"],
         tol["citation_support_drop_abs"],
     )
+    ba, ca = b["abstention"], s["abstention"]
+    drop(
+        "correct_abstention",
+        _rate(ba["correct_abstentions"], ba["of_unanswerable"]),
+        _rate(ca["correct_abstentions"], ca["of_unanswerable"]),
+        tol.get("correct_abstention_drop_abs", 0.0),
+    )
+    fs_b = b["regression"].get("false_suppressions", 0)
+    fs_c = s["regression"].get("false_suppressions", 0)
+    add(
+        "false_suppression",
+        fs_c - fs_b <= tol.get("false_suppression_increase_abs", 0),
+        {"baseline": fs_b, "candidate": fs_c},
+    )
+    gate = criteria.get("scope_gate", {})
+    sc, sb = s.get("scope_suite"), b.get("scope_suite")
+    if sc is not None and gate:
+        add(
+            "scope_gate",
+            sc["unnecessary_refusals"] <= gate["max_unnecessary_refusals"]
+            and len(sc["missed_declines"])
+            <= max(gate["max_missed_declines"], len(sb["missed_declines"]) if sb else 0),
+            {
+                "missed_declines": sc["missed_declines"],
+                "unnecessary_refusals": sc["unnecessary_refusals"],
+                "baseline_missed": sb["missed_declines"] if sb else None,
+            },
+        )
+        u, ub = s.get("scope_suite_unseen"), b.get("scope_suite_unseen")
+        if u is not None and ub is not None:
+            add(
+                "scope_gate_rephrased",
+                len(u["missed_declines"]) <= len(ub["missed_declines"])
+                and u["unnecessary_refusals"] <= ub["unnecessary_refusals"],
+                {
+                    "missed": [len(ub["missed_declines"]), len(u["missed_declines"])],
+                    "refusals": [ub["unnecessary_refusals"], u["unnecessary_refusals"]],
+                },
+            )
+    elif gate:
+        add("scope_gate", False, "scope suite results missing")
     drop(
         "false_abstention",
         _false_abst(b),
@@ -200,6 +287,8 @@ def _result(verdict, why, checks, baseline, candidate) -> dict:
         "evidence_note": "development-set evidence: not a held-out result and not human-reviewed"
         if str(candidate["cfg"].get("eval_set", "")).startswith("development")
         else "",
+        "authorizes_quality_claim": verdict == "pass"
+        and str(candidate["cfg"].get("eval_set", "")).startswith("reviewed heldout"),
     }
 
 

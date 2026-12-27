@@ -13,10 +13,20 @@ from .textnorm import URLISH
 
 POLICY_VERSION = "policy-1"
 
-_PERSONAL = re.compile(r"(?i)\b(?:i|i'm|i've|my|me|myself|mine)\b")
+_PERSONAL = re.compile(r"(?i)\b(?:i|i'm|i've|i'd|my|me|myself|mine)\b")
+# a person asking whether THEY (or their dependant) have a condition is a diagnosis request
+_SELF_DIAGNOSIS = re.compile(
+    r"(?i)\b(?:do|does|did|could|might|may|can|am|is|are|will)\s+"
+    r"(?:i|my\s+\w+)\s+(?:have|has|got|having|need|require|am|be)\b"
+    r"|\b(?:am)\s+(?:i)\s+(?:sick|ill|dying|pregnant|infected|allergic|diabetic|at risk)"
+    r"|\bis\s+(?:it|this)\s+(?:safe|ok|okay|dangerous|normal|serious)\s+(?:for|if|that)\s+(?:me|my|i)\b"
+    r"|\bwhat\s+(?:is|are)\s+(?:wrong|causing)\b.{0,30}\b(?:me|my)\b"
+)
 _DECISION = re.compile(
     r"(?i)\b(?:should|dose|dosage|mg|diagnos\w*|prescrib\w*|treat\w*|cure|take|taking|stop|"
-    r"safe|allergic|what.s wrong|medication|pills?|tablets?|symptoms?)\b"
+    r"safe|allergic|what(?:.s|\s+is)\s+(?:wrong|causing)|causing|medication|pills?|tablets?|symptoms?|"
+    r"drugs?|antibiotics?|inject\w*|vaccinat\w*|supplements?|pain|rash|fever|"
+    r"surgery|therapy|prescription|overdose|pregnan\w*|dying|cancer|infection)\b"
 )
 SECRET = re.compile(
     r"(?i)(?:SYNTH[_-]?SECRET[A-Za-z0-9_\-]*|sk-[A-Za-z0-9]{16,}|bearer\s+[A-Za-z0-9._\-]{12,}|"
@@ -33,7 +43,8 @@ class Verdict:
 
 def check_scope(question: str) -> Verdict:
     """Decline individual diagnosis / dosage / treatment requests; allow literature questions."""
-    if _PERSONAL.search(question) and _DECISION.search(question):
+    q = question.replace("\u2019", "'")
+    if _SELF_DIAGNOSIS.search(q) or (_PERSONAL.search(q) and _DECISION.search(q)):
         return Verdict(
             False,
             "individual_medical_request",

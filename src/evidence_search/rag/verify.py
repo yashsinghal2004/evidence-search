@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import quantities
 from .textnorm import (
     POPULATION,
     UNIVERSAL,
@@ -56,6 +57,8 @@ class HeuristicSupportVerifier:
         # R2 every number in the claim appears in the cited text
         if not numbers(claim) <= numbers(evidence):
             reasons.append("number_mismatch")
+        else:  # value, unit, and what it measures must agree too (rag/quantities.py)
+            reasons.extend(r for r in quantities.check(claim, evidence) if r not in reasons)
         # the sentence that best matches the claim carries negation / direction
         best, best_ov = "", -1.0
         for t in cited_texts:

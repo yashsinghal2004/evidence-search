@@ -178,6 +178,16 @@ SYSTEM_PROMPT = (
 )
 
 
+def _unfence(text: str) -> str:
+    """Small local models often wrap JSON in one markdown fence; remove exactly that wrapper.
+    Anything else stays untouched and is judged by the strict parser and the guardrails."""
+    t = text.strip()
+    if t.startswith("```") and t.endswith("```") and t.count("```") == 2:
+        t = t[3:-3]
+        t = t.split("\n", 1)[1] if t[:1].isalpha() and "\n" in t else t
+    return t.strip()
+
+
 class ProviderGenerator:
     """OpenAI-compatible /chat/completions client (stdlib only). Off unless configured.
 
@@ -199,6 +209,8 @@ class ProviderGenerator:
         self.timeout_s, self.max_tokens = timeout_s, max_tokens
         self.id, self.revision = f"provider:{model}", model
         self.calls = 0
+        self.json_mode = os.environ.get("EVIDENCE_GENERATOR_JSON_MODE") == "1"
+        self.ceiling = None  # a limits.TokenCeiling; enforced here so EVERY call path is covered
 
     @classmethod
     def from_env(cls, env=None):
@@ -220,7 +232,9 @@ class ProviderGenerator:
         """Stable prefix (system prompt) first; variable evidence and question after it."""
         data = [{"passage_id": p.id, "title": p.title, "text": p.text} for p in pm.passages]
         user = json.dumps({"question": question, "passages": data}, ensure_ascii=True)
+        extra = {"response_format": {"type": "json_object"}} if self.json_mode else {}
         return {
+            **extra,
             "model": self.model,
             "temperature": 0,
             "max_tokens": self.max_tokens,
@@ -239,26 +253,47 @@ class ProviderGenerator:
         if self._key:
             headers["Authorization"] = "Bearer " + self._key
         req = urllib.request.Request(self.url, body, headers, method="POST")
+        # worst case input (~3 chars per token) plus the full output allowance
+        reserve = len(body) // 3 + 1 + self.max_tokens
+        if self.ceiling is not None:
+            if not self.ceiling.reserve(reserve):
+                raise GeneratorUnavailable("token_ceiling")
+        state = {"open": self.ceiling is not None}  # reservation still unsettled
+
+        def settle(usage):
+            if state["open"]:
+                state["open"] = False
+                self.ceiling.settle(reserve, usage)
+
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # noqa: S310
-                payload = json.loads(r.read(1_000_000))
-            text = payload["choices"][0]["message"]["content"]
-            obj = json.loads(text)
-        except TimeoutError as exc:
-            raise GeneratorUnavailable("timeout") from exc
-        except (urllib.error.URLError, OSError) as exc:
-            code = "timeout" if "timed out" in str(exc) else "unreachable"
-            raise GeneratorUnavailable(code) from exc
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise GeneratorUnavailable("malformed_output") from exc
-        if not isinstance(obj, dict) or not isinstance(obj.get("claims"), list):
-            raise GeneratorUnavailable("malformed_output")
-        u = payload.get("usage") or {}
-        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
-        usage = {
-            "input_tokens": u.get("prompt_tokens"),
-            "output_tokens": u.get("completion_tokens"),
-            # None = provider reports no counter (unknown), 0 = measured zero
-            "cached_input_tokens": cached,
-        }
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # noqa: S310
+                    payload = json.loads(r.read(1_000_000))
+                text = payload["choices"][0]["message"]["content"]
+                obj = json.loads(_unfence(text))
+            except TimeoutError as exc:
+                raise GeneratorUnavailable("timeout") from exc  # may have been billed
+            except (urllib.error.URLError, OSError) as exc:
+                if isinstance(getattr(exc, "reason", exc), ConnectionRefusedError):
+                    if state["open"]:  # never reached the provider: give the reservation back
+                        state["open"] = False
+                        self.ceiling.release(reserve)
+                code = "timeout" if "timed out" in str(exc) else "unreachable"
+                raise GeneratorUnavailable(code) from exc
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                raise GeneratorUnavailable("malformed_output") from exc
+            u = payload.get("usage") or {}
+            if not isinstance(obj, dict) or not isinstance(obj.get("claims"), list):
+                settle(u)  # the call happened and was billed even though the output is unusable
+                raise GeneratorUnavailable("malformed_output")
+            cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
+            usage = {
+                "input_tokens": u.get("prompt_tokens"),
+                "output_tokens": u.get("completion_tokens"),
+                # None = provider reports no counter (unknown), 0 = measured zero
+                "cached_input_tokens": cached,
+            }
+            settle(usage)
+        finally:
+            settle(None)  # any other exit after dispatch: charge the whole reservation
         return GenOutput(obj["claims"], usage, obj.get("conflicts") or [])

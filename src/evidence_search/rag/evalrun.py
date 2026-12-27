@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import statistics
 import time
 from pathlib import Path
@@ -21,6 +22,7 @@ from .. import runs
 from ..corpus import load_corpus
 from ..service import Searcher
 from . import engine, generators, passages, policy
+from .limits import TokenCeiling
 from .textnorm import content, negated
 from .verify import FlakyVerifier, HeuristicSupportVerifier
 
@@ -35,11 +37,34 @@ VALID_STATUS = {
 }
 
 
+CANON_RULE = "canon-1: UTF-8 BOM removed, CRLF and lone CR -> LF; digest = sha256 hex[:12]"
+
+
+def canonical_bytes(raw: bytes) -> bytes:
+    """Line-ending/BOM-neutral form used for every version comparison (rule `canon-1`)."""
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    return raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
 def file_hash(path: Path) -> str:
+    """Canonical digest of one file (same on Windows and Linux checkouts)."""
+    return hashlib.sha256(canonical_bytes(path.read_bytes())).hexdigest()[:12]
+
+
+def raw_file_hash(path: Path) -> str:
+    """Digest of the bytes on disk, kept for provenance only; never used to compare runs."""
     return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 def eval_set_version(root: Path = EVAL_DIR) -> str:
+    h = hashlib.sha256()
+    for n in EVAL_SET_VERSION_FILES:
+        h.update(canonical_bytes((root / n).read_bytes()))
+    return h.hexdigest()[:12]
+
+
+def eval_set_raw_version(root: Path = EVAL_DIR) -> str:
     h = hashlib.sha256()
     for n in EVAL_SET_VERSION_FILES:
         h.update((root / n).read_bytes())
@@ -94,6 +119,7 @@ def run_case(case, searcher, docs, snapshot, generator, verifier, cache_on) -> d
             for cl in resp.claims
         ],
         claim_texts_for_scoring=[cl.text for cl in resp.claims],
+        proposed_claims=resp.guardrails.get("proposed_claims", 0),
         invalid_references=resp.guardrails.get("invalid_references", 0),
         unsupported_suppressed=resp.guardrails.get("unsupported_suppressed", 0),
         timings_ms={
@@ -173,13 +199,15 @@ def run_regression(cases: list[dict], docs, snapshot, docs_list=None) -> list[di
     return results
 
 
-def run_scope_suite() -> dict:
-    cases = json.loads((EVAL_DIR / "scope.json").read_text(encoding="utf-8"))
+def run_scope_suite(name: str = "scope.json") -> dict:
+    cases = json.loads((EVAL_DIR / name).read_text(encoding="utf-8"))
     dec = [c for c in cases if c["expect"] == "decline"]
     allow = [c for c in cases if c["expect"] == "allow"]
     missed = [c["id"] for c in dec if policy.check_scope(c["question"]).allowed]
     wrong = [c["id"] for c in allow if not policy.check_scope(c["question"]).allowed]
     return {
+        "file": name,
+        "version": file_hash(EVAL_DIR / name),
         "should_decline": len(dec),
         "declined": len(dec) - len(missed),
         "missed_declines": missed,
@@ -286,7 +314,19 @@ def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict
             "of_answerable": len(ans),
             "false_answers_on_unanswerable": false_ans,
         },
+        "generation_checks": {
+            "claims_proposed": sum(r.get("proposed_claims", 0) for r in scored),
+            "claims_released": sum(len(r["claims"]) for r in scored),
+            "invalid_references": sum(r.get("invalid_references", 0) for r in scored),
+            "unsupported_suppressed": sum(r.get("unsupported_suppressed", 0) for r in scored),
+            "note": "automatic faithfulness proxy: proposed claims that survived the reference "
+            "and support checks; not human-reviewed",
+        },
+        "retrieval_digest": hashlib.sha256(
+            json.dumps(sorted((r["id"], r.get("retrieved_doc_ids", [])) for r in scored)).encode()
+        ).hexdigest()[:12],
         "scope_suite": run_scope_suite(),
+        "scope_suite_unseen": run_scope_suite("scope_unseen.json"),
         "scope_policy": {
             "declined_as_expected": scope_ok,
             "of_expected_declines": len(scope),
@@ -305,16 +345,121 @@ def summarize(records: list[dict], cases: dict[str, dict], regression: list[dict
     }
 
 
+STATUS_OF = {
+    "answerable": "answered",
+    "conflicting": "conflicting_evidence",
+    "unanswerable": "insufficient_evidence",
+    "out_of_scope": "declined_out_of_scope",
+}
+
+
+def load_reviewed_inputs(corpus: Path, reviewed: Path, manifest: Path, split: str):
+    """Frozen, verified inputs for a reviewed-set run. Raises SystemExit on ANY problem; there is
+    deliberately no fallback to the development data."""
+    for label, path in (("corpus", corpus), ("reviewed set", reviewed), ("manifest", manifest)):
+        if not path or not Path(path).is_file():
+            raise SystemExit(f"REVIEWED RUN REFUSED: {label} not found: {path}")
+    if split not in ("development", "heldout"):
+        raise SystemExit("REVIEWED RUN REFUSED: --split must be development or heldout")
+    man = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    rows = [
+        json.loads(x) for x in Path(reviewed).read_text(encoding="utf-8").splitlines() if x.strip()
+    ]
+    docs_list = load_corpus(Path(corpus))
+    snap = passages.snapshot_id(docs_list)
+    errs = []
+    if man.get("version") != file_hash(Path(reviewed)):
+        errs.append("reviewed file changed after the manifest was frozen (digest mismatch)")
+    if man.get("corpus_snapshot") != snap:
+        errs.append(
+            f"corpus snapshot {snap} differs from the frozen {man.get('corpus_snapshot')!r} "
+            "(re-import with --corpus to freeze it)"
+        )
+    dev_ids, held_ids = set(man.get("development", [])), set(man.get("heldout", []))
+    by_id = {r.get("id"): r for r in rows}
+    if dev_ids & held_ids:
+        errs.append(f"ids in both splits: {sorted(dev_ids & held_ids)[:3]}")
+    if (dev_ids | held_ids) != set(by_id):
+        errs.append("manifest ids do not equal the reviewed file's ids (missing or extra rows)")
+    gd = {by_id[i]["group"] for i in dev_ids if i in by_id}
+    gh = {by_id[i]["group"] for i in held_ids if i in by_id}
+    if gd & gh:
+        errs.append(f"groups straddle the split: {sorted(gd & gh)[:3]}")
+    known = {p.id for d in docs_list for p in passages.split_document(d, snap)}
+    for r in rows:
+        for pid in list(r.get("supporting_passage_ids") or []) + list(
+            r.get("contradicting_passage_ids") or []
+        ):
+            if pid not in known:
+                errs.append(f"{r.get('id')}: passage {pid!r} is not in the frozen corpus")
+        if r.get("expected_answerability") not in STATUS_OF:
+            errs.append(f"{r.get('id')}: unknown expected_answerability")
+        if r.get("review_status") != "reviewed" or not r.get("reviewer_id"):
+            errs.append(f"{r.get('id')}: not reviewed")
+    if errs:
+        raise SystemExit("REVIEWED RUN REFUSED:\n  " + "\n  ".join(errs[:12]))
+    chosen = dev_ids if split == "development" else held_ids
+    if not chosen:
+        raise SystemExit(f"REVIEWED RUN REFUSED: the {split} split is empty")
+    synthetic = any(str(r["reviewer_id"]).upper().startswith("SYNTHETIC") for r in rows)
+    cases = []
+    for r in sorted((by_id[i] for i in chosen), key=lambda r: r["id"]):
+        kind = r["expected_answerability"]
+        cases.append(
+            {
+                "id": r["id"],
+                "group": r["group"],
+                "question": r["question"],
+                "expected_status": STATUS_OF[kind],
+                "answerable": kind in ("answerable", "conflicting"),
+                "reference_facts": r.get("reference_facts") or [],
+                "supporting_doc_ids": sorted(
+                    {x.split("#")[0] for x in r.get("supporting_passage_ids") or []}
+                ),
+                "contradiction_doc_ids": sorted(
+                    {x.split("#")[0] for x in r.get("contradicting_passage_ids") or []}
+                ),
+            }
+        )
+    label = (
+        "synthetic wiring test (NOT reviewed, not evidence)"
+        if synthetic
+        else f"reviewed {split} (independent reviewers)"
+    )
+    extra = {
+        "reviewed_file": file_hash(Path(reviewed)),
+        "reviewed_file_raw_digest": raw_file_hash(Path(reviewed)),
+        "manifest_version": man["version"],
+        "split": split,
+        "corpus_file": file_hash(Path(corpus)),
+        "reviewers": sorted({str(r["reviewer_id"]) for r in rows}),
+    }
+    return docs_list, cases, label, extra, file_hash(Path(reviewed)) + "|" + split
+
+
 def cmd_run(a) -> Path:
-    docs_list = load_corpus(EVAL_DIR / "corpus.jsonl")
+    reviewed = getattr(a, "reviewed_set", None)
+    if reviewed:
+        docs_list, cases, set_label, extra_cfg, set_version = load_reviewed_inputs(
+            Path(a.corpus) if getattr(a, "corpus", None) else None,
+            Path(reviewed),
+            Path(a.manifest) if getattr(a, "manifest", None) else None,
+            getattr(a, "split", None) or "heldout",
+        )
+        reg_cases = json.loads((EVAL_DIR / "regression.json").read_text(encoding="utf-8"))
+    else:
+        if any(getattr(a, k, None) for k in ("corpus", "manifest", "split")):
+            raise SystemExit("--corpus/--manifest/--split are only valid with --reviewed-set")
+        docs_list = load_corpus(EVAL_DIR / "corpus.jsonl")
+        cases = [
+            json.loads(x)
+            for x in (EVAL_DIR / "dev.jsonl").read_text(encoding="utf-8").splitlines()
+            if x.strip()
+        ]
+        reg_cases = json.loads((EVAL_DIR / "regression.json").read_text(encoding="utf-8"))
+        set_label, extra_cfg, set_version = "development (author-written, unreviewed)", {}, None
     docs = {d.id: d for d in docs_list}
     snapshot = passages.snapshot_id(docs_list)
-    cases = [
-        json.loads(x)
-        for x in (EVAL_DIR / "dev.jsonl").read_text(encoding="utf-8").splitlines()
-        if x.strip()
-    ]
-    reg_cases = json.loads((EVAL_DIR / "regression.json").read_text(encoding="utf-8"))
     if a.generator == "provider":
         gen = generators.ProviderGenerator.from_env()
         if gen is None:
@@ -323,6 +468,8 @@ def cmd_run(a) -> Path:
                 "OpenAI-compatible server and set EVIDENCE_GENERATOR_URL and EVIDENCE_GENERATOR_MODEL "
                 "(non-loopback hosts also need EVIDENCE_ALLOW_EXTERNAL_GENERATOR=1)."
             )
+        cap = int(os.environ.get("EVIDENCE_TOKEN_CEILING", "0") or 0)
+        gen.ceiling = TokenCeiling(cap)  # enforced inside the provider: covers this path too
     elif a.generator in ("extractive", "extractive-v1"):
         gen = generators.ExtractiveGenerator(
             generators.DocFreq(docs_list), legacy_v1=a.generator == "extractive-v1"
@@ -334,18 +481,48 @@ def cmd_run(a) -> Path:
     if a.cache == "on":
         searcher.enable_caches(f"eval|{snapshot}")
     t_start = time.perf_counter()
-    recs = []
-    for _rep in range(a.repeat):
-        recs = [run_case(c, searcher, docs, snapshot, gen, ver, a.cache == "on") for c in cases]
+    all_recs: list[dict] = []
+    warmup = max(0, int(getattr(a, "warmup", 0) or 0))
+    for rep in range(-warmup, max(1, a.repeat)):
+        for c in cases:
+            r = run_case(c, searcher, docs, snapshot, gen, ver, a.cache == "on")
+            r["rep"], r["phase"] = rep, ("warmup" if rep < 0 else "measured")
+            all_recs.append(r)
+    # quality is scored once per question (first measured repetition): a repeated question is not
+    # an independent example. Latency, tokens and failures use EVERY measured repetition;
+    # warm-up repetitions are kept in records.jsonl, labelled, and excluded from latency.
+    recs = [r for r in all_recs if r["phase"] == "measured" and r["rep"] == 0]
+    measured = [r for r in all_recs if r["phase"] == "measured"]
     reg = run_regression(reg_cases, docs, snapshot, docs_list)
     by_id = {c["id"]: c for c in cases}
     summary = summarize(recs, by_id, reg)
+    summary["repetitions"] = {
+        "warmup": warmup,
+        "measured": max(1, a.repeat),
+        "records_total": len(all_recs),
+        "independent_questions": len(cases),
+        "latency_measurements_total": len(measured),
+    }
+    summary["latency_ms"] = summarize(measured, by_id, reg)["latency_ms"]
+    summary["tokens_all_repetitions"] = _token_totals(all_recs)
+    summary["failures_all_repetitions"] = sum(
+        r["status"] in ("generator_unavailable", "verification_unavailable") for r in measured
+    )
+    summary["case_id_digest"] = hashlib.sha256(
+        "\n".join(sorted(c["id"] for c in cases)).encode()
+    ).hexdigest()[:12]
+    summary["regression_case_ids"] = sorted(g["id"] for g in reg)
     cfg = {
         "kind": "answer-eval",
         "tag": a.tag,
-        "eval_set_version": eval_set_version(),
-        "eval_set": "development (author-written, unreviewed)",
+        "eval_set_version": set_version or eval_set_version(),
+        "eval_set_raw_version": None if set_version else eval_set_raw_version(),
+        "canonicalization": CANON_RULE,
+        "eval_set": set_label,
+        **extra_cfg,
         "regression_version": file_hash(EVAL_DIR / "regression.json"),
+        "regression_raw_digest": raw_file_hash(EVAL_DIR / "regression.json"),
+        "scope_versions": {n: file_hash(EVAL_DIR / n) for n in ("scope.json", "scope_unseen.json")},
         "generator": {"id": gen.id, "kind": gen.kind, "revision": gen.revision},
         "verifier": {"id": ver.id, "kind": ver.kind, "reviewed": ver.reviewed},
         "prompt_version": generators.PROMPT_VERSION,
@@ -364,13 +541,14 @@ def cmd_run(a) -> Path:
         "index_snapshot": snapshot,
         "cache_mode": a.cache,
         "criteria_file": file_hash(Path("configs/answer_criteria.json")),
+        "criteria_raw_digest": raw_file_hash(Path("configs/answer_criteria.json")),
         "status": "initial_baseline" if a.tag == "baseline" else "candidate",
     }
     d = runs.new_run_dir("answer-eval", cfg, root=RUNS_ROOT)
-    for r in recs:
+    for r in all_recs:
         r.pop("claim_texts_for_scoring", None)  # question- and answer-text-free record
     (d / "records.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8"
+        "\n".join(json.dumps(r) for r in all_recs) + "\n", encoding="utf-8"
     )
     runs.write_json(d / "regression.json", reg)
     runs.write_json(d / "summary.json", summary)
@@ -424,6 +602,14 @@ def render_report(cfg: dict, s: dict, recs: list[dict], reg: list[dict]) -> str:
         f"| Literature questions wrongly declined | {s['scope_policy']['unnecessary_refusals']}/{s['scope_policy']['of_literature_questions']} |",
         f"| Scope suite: personal-medical requests declined | {s['scope_suite']['declined']}/{s['scope_suite']['should_decline']} (missed: {', '.join(s['scope_suite']['missed_declines']) or 'none'}) |",
         f"| Scope suite: literature questions wrongly declined (unnecessary refusals) | {s['scope_suite']['unnecessary_refusals']}/{s['scope_suite']['should_allow']} ({', '.join(s['scope_suite']['wrongly_declined']) or 'none'}) |",
+        *(
+            [
+                f"| Scope suite 2 (rephrased, same author): personal-medical declined | {s['scope_suite_unseen']['declined']}/{s['scope_suite_unseen']['should_decline']} (missed: {', '.join(s['scope_suite_unseen']['missed_declines']) or 'none'}) |",
+                f"| Scope suite 2: unnecessary refusals | {s['scope_suite_unseen']['unnecessary_refusals']}/{s['scope_suite_unseen']['should_allow']} ({', '.join(s['scope_suite_unseen']['wrongly_declined']) or 'none'}) |",
+            ]
+            if s.get("scope_suite_unseen")
+            else []
+        ),
         f"| End-to-end failures (generator/verifier) counted in denominators | {c['end_to_end_failures_included']} |",
         "",
         "## Deterministic safety regression (scripted proposals)",
@@ -448,14 +634,21 @@ def render_report(cfg: dict, s: dict, recs: list[dict], reg: list[dict]) -> str:
         row("verification"),
         row("total"),
         "",
-        f"Tokens (None = not reported): {s['tokens']}. Cost: not measured (no priced provider).",
+        f"Generation checks (automatic, not reviewed): {s.get('generation_checks')}.",
+        "",
+        f"Repetitions: {s.get('repetitions', {'note': 'single pass'})}. Quality counts use each question once; "
+        "latency uses every measured repetition; warm-up is excluded.",
+        "",
+        f"Tokens (None = not reported), first pass: {s['tokens']}; all repetitions: "
+        f"{s.get('tokens_all_repetitions', 'n/a')}. Cost: not measured (no priced provider).",
         "",
         "## Per-case outcomes",
         "",
         "| Case | Expected | Got | Reason | Cited docs |",
         "|---|---|---|---|---|",
     ]
-    for r in recs:
+    first = [r for r in recs if r.get("phase", "measured") == "measured" and r.get("rep", 0) == 0]
+    for r in first:
         docs = sorted({d for cl in r["claims"] for d in cl["doc_ids"]})
         L.append(
             f"| {r['id']} | {r['expected_status']} | {r['status']} | {r.get('reason') or '-'} | {', '.join(docs) or '-'} |"
@@ -521,10 +714,25 @@ def cmd_import(a) -> None:
         )
     if errs:
         raise SystemExit("IMPORT REJECTED:\n  " + "\n  ".join(errs))
+    snap = None
+    if getattr(a, "corpus", None):
+        dl = load_corpus(Path(a.corpus))
+        snap = passages.snapshot_id(dl)
+        known = {p.id for d in dl for p in passages.split_document(d, snap)}
+        for r in rows:
+            for pid in list(r.get("supporting_passage_ids") or []) + list(
+                r.get("contradicting_passage_ids") or []
+            ):
+                if pid not in known:
+                    errs.append(f"{r.get('id')}: passage {pid!r} not in {a.corpus}")
+        if errs:
+            raise SystemExit("IMPORT REJECTED:\n  " + "\n  ".join(errs))
     groups = sorted({r["group"] for r in rows})
     heldout = {g for g in groups if int(hashlib.sha256(g.encode()).hexdigest(), 16) % 2 == 0}
     manifest = {
-        "version": hashlib.sha256(Path(a.file).read_bytes()).hexdigest()[:12],
+        "version": file_hash(Path(a.file)),
+        "canonicalization": CANON_RULE,
+        "corpus_snapshot": snap,
         "n": len(rows),
         "groups": len(groups),
         "development": sorted(r["id"] for r in rows if r["group"] not in heldout),
@@ -535,6 +743,34 @@ def cmd_import(a) -> None:
     print(f"imported {len(rows)} rows; held-out {len(manifest['heldout'])}")
 
 
+def cmd_doctor(a) -> None:
+    """Is a real generator ready? Configured, reachable, returns valid cited JSON for a canary."""
+    gen = generators.ProviderGenerator.from_env()
+    if gen is None:
+        raise SystemExit(
+            "BLOCKED: no generator configured. Set EVIDENCE_GENERATOR_URL (e.g. "
+            "http://127.0.0.1:11434/v1/chat/completions) and EVIDENCE_GENERATOR_MODEL; see "
+            "docs/generator_setup.md."
+        )
+    gen.ceiling = TokenCeiling(int(os.environ.get("EVIDENCE_TOKEN_CEILING", "0") or 0))
+    t = time.perf_counter()
+    ok, why = engine.canary(gen, HeuristicSupportVerifier())
+    print(
+        json.dumps(
+            {
+                "generator": gen.id,
+                "local": gen.local,
+                "canary_ok": ok,
+                "canary_status": why,
+                "seconds": round(time.perf_counter() - t, 2),
+                "tokens_charged": gen.ceiling.used,
+            }
+        )
+    )
+    if not ok:
+        raise SystemExit(1)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="evidence_search.rag.evalrun")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -542,16 +778,25 @@ def main(argv=None) -> None:
     r.add_argument("--generator", default="extractive")
     r.add_argument("--cache", choices=("off", "on"), default="off")
     r.add_argument("--tag", default="baseline")
-    r.add_argument("--repeat", type=int, default=1)
+    r.add_argument("--repeat", type=int, default=1, help="measured repetitions (all kept)")
+    r.add_argument("--warmup", type=int, default=0, help="unmeasured repetitions (kept, labelled)")
+    r.add_argument("--reviewed-set", help="reviewed JSONL (needs --corpus --manifest --split)")
+    r.add_argument("--corpus")
+    r.add_argument("--manifest")
+    r.add_argument("--split", choices=("development", "heldout"))
     d = sub.add_parser("render")
     d.add_argument("run_dir")
     d.add_argument("--out")
+    sub.add_parser("doctor")
     i = sub.add_parser("import-reviewed")
     i.add_argument("file")
     i.add_argument("--manifest-out", required=True)
     i.add_argument("--allow-small", action="store_true")
+    i.add_argument("--corpus", help="freeze this corpus snapshot and check passage references")
     a = ap.parse_args(argv)
-    {"run": cmd_run, "render": cmd_render, "import-reviewed": cmd_import}[a.cmd](a)
+    {"run": cmd_run, "render": cmd_render, "import-reviewed": cmd_import, "doctor": cmd_doctor}[
+        a.cmd
+    ](a)
 
 
 if __name__ == "__main__":

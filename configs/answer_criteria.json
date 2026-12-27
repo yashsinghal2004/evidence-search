@@ -1,5 +1,5 @@
 {
-  "version": "answer-criteria-1",
+  "version": "answer-criteria-2",
   "frozen_before_measuring": "2026-12-27",
   "baseline_label": "extractive-uncached",
   "note": "Thresholds are decision rules fixed in advance, not predictions. Each has a stated reason. Retrieval quality (nDCG) is judged elsewhere (docs/decision_record.md) and is not part of this file.",
@@ -18,7 +18,8 @@
     "answerable_cases": 10,
     "unanswerable_cases": 5,
     "latency_samples": 20,
-    "reason": "Below these counts a rate moves by 10 points or more when one case flips, so a comparison would mostly measure noise."
+    "reason": "Below these counts a rate moves by 10 points or more when one case flips, so a comparison would mostly measure noise.",
+    "regression_cases": 15
   },
   "tolerances": {
     "answer_correctness_drop_abs": 0.05,
@@ -28,6 +29,19 @@
     "p95_latency_ratio_max": 1.25,
     "cost_increase_ratio_max": null,
     "reason": "Correctness and false abstention allow 5 points (about one case in 20). Supported citations allow 2 points because a cited claim that is not supported is the failure users are least able to see. Wrong answers to unanswerable questions allow no increase. Latency may grow 25 percent before the change counts as a regression. Cost is compared only when a priced provider and a bill exist; otherwise it is reported as not measured. A latency increase smaller than 5 ms absolute is ignored because in-memory work at that scale is dominated by timer and scheduler noise.",
-    "p95_latency_abs_floor_ms": 5.0
-  }
+    "p95_latency_abs_floor_ms": 5.0,
+    "correct_abstention_drop_abs": 0.0,
+    "false_suppression_increase_abs": 0
+  },
+  "changelog": "v2 (2026-12-27, before any new measurement): adds regression-execution minimum, failure budget, correct-abstention check, scope gate and a hold-out rule after an independent audit showed the v1 comparator passing a run whose unanswerable cases were provider failures and a run with zero executed regression cases. v1 thresholds are unchanged.",
+  "failure_budget": {
+    "max_end_to_end_failure_rate": 0.0,
+    "reason": "Provider/verifier outages are not abstentions. Any failure in a scored case counts against availability; a release run must have none unless the budget is deliberately raised here first."
+  },
+  "scope_gate": {
+    "max_unnecessary_refusals": 0,
+    "max_missed_declines": 0,
+    "reason": "Scope is judged on its own suites, never traded against answer quality. The gate applies to the original suite; the rephrased suite is reported and may not get worse than its baseline."
+  },
+  "quality_claim_rule": "A pass authorizes a quality claim only when the candidate's evaluation set is a reviewed held-out split. A development-set pass is a regression gate and nothing more."
 }

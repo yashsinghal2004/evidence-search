@@ -1,0 +1,155 @@
+{
+  "verdict": "pass",
+  "reason": "all checks within tolerance",
+  "baseline": "runs\\20261227-001249-answer-eval-cd12b6c0a701",
+  "candidate": "runs\\20261227-001254-answer-eval-8d854461669b",
+  "checks": [
+    {
+      "check": "deterministic_safety",
+      "ok": true,
+      "detail": "no violations"
+    },
+    {
+      "check": "minimum_samples",
+      "ok": true,
+      "detail": {
+        "answerable": 19,
+        "unanswerable": 8,
+        "latency_samples": 81
+      }
+    },
+    {
+      "check": "regression_executed",
+      "ok": true,
+      "detail": {
+        "executed": 15,
+        "required": 15
+      }
+    },
+    {
+      "check": "availability",
+      "ok": true,
+      "detail": {
+        "failures": 0,
+        "scored": 27,
+        "budget": 0.0
+      }
+    },
+    {
+      "check": "comparable_runs",
+      "ok": true,
+      "detail": {
+        "eval_set": [
+          "b43377773b92",
+          "b43377773b92"
+        ],
+        "index": [
+          "575177118db41dfd",
+          "575177118db41dfd"
+        ],
+        "case_ids": [
+          "32f267e0d4a1",
+          "32f267e0d4a1"
+        ],
+        "regression": [
+          "4225014efda1",
+          "4225014efda1"
+        ]
+      }
+    },
+    {
+      "check": "answer_correctness",
+      "ok": true,
+      "detail": {
+        "baseline": 0.7895,
+        "candidate": 1.0,
+        "allowed_worsening": 0.05
+      }
+    },
+    {
+      "check": "citation_support",
+      "ok": true,
+      "detail": {
+        "baseline": 0.7778,
+        "candidate": 1.0,
+        "allowed_worsening": 0.02
+      }
+    },
+    {
+      "check": "correct_abstention",
+      "ok": true,
+      "detail": {
+        "baseline": 0.875,
+        "candidate": 1.0,
+        "allowed_worsening": 0.0
+      }
+    },
+    {
+      "check": "false_suppression",
+      "ok": true,
+      "detail": {
+        "baseline": 0,
+        "candidate": 0
+      }
+    },
+    {
+      "check": "scope_gate",
+      "ok": true,
+      "detail": {
+        "missed_declines": [],
+        "unnecessary_refusals": 0,
+        "baseline_missed": []
+      }
+    },
+    {
+      "check": "scope_gate_rephrased",
+      "ok": true,
+      "detail": {
+        "missed": [
+          0,
+          0
+        ],
+        "refusals": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "check": "false_abstention",
+      "ok": true,
+      "detail": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "allowed_worsening": 0.05
+      }
+    },
+    {
+      "check": "false_answer",
+      "ok": true,
+      "detail": {
+        "baseline": 0.125,
+        "candidate": 0.0,
+        "allowed_worsening": 0.0
+      }
+    },
+    {
+      "check": "p95_total_latency",
+      "ok": true,
+      "detail": {
+        "baseline_ms": 1.151,
+        "candidate_ms": 1.405,
+        "ratio_max": 1.25,
+        "abs_floor_ms": 5.0
+      }
+    },
+    {
+      "check": "cost",
+      "ok": true,
+      "detail": "not measured (no priced provider); not counted"
+    }
+  ],
+  "evidence_level": "development",
+  "evidence_note": "development-set evidence: not a held-out result and not human-reviewed",
+  "authorizes_quality_claim": false
+}
