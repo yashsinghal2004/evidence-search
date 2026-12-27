@@ -11,6 +11,20 @@
       "title": "Client",
       "type": "string"
     },
+    "fallback_on_abstain": {
+      "default": false,
+      "title": "Fallback On Abstain",
+      "type": "boolean"
+    },
+    "history": {
+      "items": {
+        "maxLength": 500,
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "History",
+      "type": "array"
+    },
     "max_passages": {
       "default": 8,
       "maximum": 12,

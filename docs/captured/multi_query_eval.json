@@ -1,0 +1,23 @@
+{
+  "split": "validation",
+  "n_queries": 121,
+  "rewriter": "provider:qwen2.5:3b-instruct",
+  "variants_requested": 2,
+  "mean_variants_returned": 1.7685950413223142,
+  "rewrite_seconds_mean": 0.7467043537178466,
+  "bm25": {
+    "nDCG@10": 0.7084201030628933,
+    "Recall@10": 0.8325068870523417,
+    "MRR@10": 0.6794700249245704,
+    "Recall@100": 0.9322314049586776
+  },
+  "bm25_multi_query_rrf": {
+    "nDCG@10": 0.7152911747108484,
+    "Recall@10": 0.8355371900826446,
+    "MRR@10": 0.6861307884035156,
+    "Recall@100": 0.9322314049586776
+  },
+  "queries_improved": 22,
+  "queries_worse": 17,
+  "mean_ndcg10_delta": 0.006871071647955087
+}

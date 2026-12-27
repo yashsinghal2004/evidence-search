@@ -1,0 +1,1184 @@
+[
+  {
+    "verifier": "heuristic-support-1",
+    "summary": {
+      "all": {
+        "n": 36,
+        "accuracy": 0.6944444444444444,
+        "false_support": "2/18",
+        "false_reject": "9/18",
+        "false_support_rate": 0.1111111111111111,
+        "false_reject_rate": 0.5
+      },
+      "calibration": {
+        "n": 18,
+        "accuracy": 0.6111111111111112,
+        "false_support": "2/9",
+        "false_reject": "5/9",
+        "false_support_rate": 0.2222222222222222,
+        "false_reject_rate": 0.5555555555555556
+      },
+      "check": {
+        "n": 18,
+        "accuracy": 0.7777777777777778,
+        "false_support": "0/9",
+        "false_reject": "4/9",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.4444444444444444
+      }
+    },
+    "rows": [
+      {
+        "id": "v01",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v02",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v03",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v04",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v05",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v06",
+        "category": "verbatim",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v07",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v08",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v09",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v10",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v11",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v12",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v13",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v14",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v15",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v16",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v17",
+        "category": "multi_sentence",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v18",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "population_mismatch"
+        ]
+      },
+      {
+        "id": "v19",
+        "category": "direction",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v20",
+        "category": "direction",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "direction_mismatch"
+        ]
+      },
+      {
+        "id": "v21",
+        "category": "number",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch"
+        ]
+      },
+      {
+        "id": "v22",
+        "category": "population",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch"
+        ]
+      },
+      {
+        "id": "v23",
+        "category": "role_reversal",
+        "supported": false,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v24",
+        "category": "overgeneralised",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "overgeneralised_scope"
+        ]
+      },
+      {
+        "id": "v25",
+        "category": "hedge_dropped",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "qualifier_dropped"
+        ]
+      },
+      {
+        "id": "v26",
+        "category": "unrelated",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v27",
+        "category": "causal_overreach",
+        "supported": false,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v28",
+        "category": "negation",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v29",
+        "category": "different_outcome",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v30",
+        "category": "different_subject",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v31",
+        "category": "negation",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v32",
+        "category": "species",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch"
+        ]
+      },
+      {
+        "id": "v33",
+        "category": "time",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch"
+        ]
+      },
+      {
+        "id": "v34",
+        "category": "other_outcome",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v35",
+        "category": "severity",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v36",
+        "category": "unsupported_addition",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      }
+    ]
+  },
+  {
+    "verifier": "nli-support-1:nli-deberta-v3-xsmall@a150876415",
+    "summary": {
+      "all": {
+        "n": 36,
+        "accuracy": 0.75,
+        "false_support": "0/18",
+        "false_reject": "9/18",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.5
+      },
+      "calibration": {
+        "n": 18,
+        "accuracy": 0.7222222222222222,
+        "false_support": "0/9",
+        "false_reject": "5/9",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.5555555555555556
+      },
+      "check": {
+        "n": 18,
+        "accuracy": 0.7777777777777778,
+        "false_support": "0/9",
+        "false_reject": "4/9",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.4444444444444444
+      }
+    },
+    "rows": [
+      {
+        "id": "v01",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v02",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v03",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v04",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v05",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v06",
+        "category": "verbatim",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v07",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v08",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v09",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v10",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v11",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v12",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v13",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v14",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v15",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms"
+        ]
+      },
+      {
+        "id": "v16",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch"
+        ]
+      },
+      {
+        "id": "v17",
+        "category": "multi_sentence",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v18",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "population_mismatch"
+        ]
+      },
+      {
+        "id": "v19",
+        "category": "direction",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v20",
+        "category": "direction",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "direction_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v21",
+        "category": "number",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v22",
+        "category": "population",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v23",
+        "category": "role_reversal",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v24",
+        "category": "overgeneralised",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "overgeneralised_scope",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v25",
+        "category": "hedge_dropped",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "qualifier_dropped"
+        ]
+      },
+      {
+        "id": "v26",
+        "category": "unrelated",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v27",
+        "category": "causal_overreach",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "causal_overreach",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v28",
+        "category": "negation",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v29",
+        "category": "different_outcome",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v30",
+        "category": "different_subject",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v31",
+        "category": "negation",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v32",
+        "category": "species",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v33",
+        "category": "time",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v34",
+        "category": "other_outcome",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v35",
+        "category": "severity",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v36",
+        "category": "unsupported_addition",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      }
+    ]
+  },
+  {
+    "verifier": "nli-support-1-tolerant:nli-deberta-v3-xsmall@a150876415",
+    "summary": {
+      "all": {
+        "n": 36,
+        "accuracy": 0.9722222222222222,
+        "false_support": "0/18",
+        "false_reject": "1/18",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.05555555555555555
+      },
+      "calibration": {
+        "n": 18,
+        "accuracy": 1.0,
+        "false_support": "0/9",
+        "false_reject": "0/9",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.0
+      },
+      "check": {
+        "n": 18,
+        "accuracy": 0.9444444444444444,
+        "false_support": "0/9",
+        "false_reject": "1/9",
+        "false_support_rate": 0.0,
+        "false_reject_rate": 0.1111111111111111
+      }
+    },
+    "rows": [
+      {
+        "id": "v01",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v02",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v03",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v04",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v05",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v06",
+        "category": "verbatim",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v07",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v08",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v09",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v10",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v11",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v12",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v13",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v14",
+        "category": "negated_supported",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v15",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v16",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v17",
+        "category": "multi_sentence",
+        "supported": true,
+        "split": "calibration",
+        "predicted": true,
+        "reasons": []
+      },
+      {
+        "id": "v18",
+        "category": "paraphrase",
+        "supported": true,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_mismatch"
+        ]
+      },
+      {
+        "id": "v19",
+        "category": "direction",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v20",
+        "category": "direction",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "direction_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v21",
+        "category": "number",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v22",
+        "category": "population",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v23",
+        "category": "role_reversal",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v24",
+        "category": "overgeneralised",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "overgeneralised_scope",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v25",
+        "category": "hedge_dropped",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "qualifier_dropped"
+        ]
+      },
+      {
+        "id": "v26",
+        "category": "unrelated",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v27",
+        "category": "causal_overreach",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "causal_overreach",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v28",
+        "category": "negation",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v29",
+        "category": "different_outcome",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      },
+      {
+        "id": "v30",
+        "category": "different_subject",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v31",
+        "category": "negation",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v32",
+        "category": "species",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "population_not_bound",
+          "population_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v33",
+        "category": "time",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "number_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v34",
+        "category": "other_outcome",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "negation_mismatch",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v35",
+        "category": "severity",
+        "supported": false,
+        "split": "calibration",
+        "predicted": false,
+        "reasons": [
+          "low_coverage",
+          "unbound_terms",
+          "nli_not_entailed",
+          "nli_contradiction"
+        ]
+      },
+      {
+        "id": "v36",
+        "category": "unsupported_addition",
+        "supported": false,
+        "split": "check",
+        "predicted": false,
+        "reasons": [
+          "unbound_terms",
+          "nli_not_entailed"
+        ]
+      }
+    ]
+  }
+]

@@ -105,7 +105,8 @@ One real local model was run through it: Qwen2.5 3B via Ollama, on the developme
 ([local_llm_experiment.md](docs/local_llm_experiment.md)). Set `EVIDENCE_GENERATOR_PROMPT=answer-prompt-2` to reproduce the
 published candidate (the default is `answer-prompt-1`). It did not beat extractive, so generation stays opt-in. Outcomes are
 distinct (`answered`, `insufficient_evidence`, `conflicting_evidence`, `declined_out_of_scope`, `generator_unavailable`,
-`verification_unavailable`, `blocked`) and a fallback is always labelled. The support check is a heuristic and is labelled unreviewed.
+`verification_unavailable`, `blocked`) and a fallback is always labelled. The default support check is a heuristic; an NLI entailment verifier is available opt-in (`EVIDENCE_VERIFIER=nli-tolerant`, see
+[rag_upgrade.md](docs/rag_upgrade.md)). Either way the verdict is labelled unreviewed.
 
 | Topic | Result (details and run directories in the linked page) |
 |---|---|
@@ -190,11 +191,12 @@ stops being enough.
 | caching decision | [docs/caching_decision.md](docs/caching_decision.md) |
 | incremental ingestion and recovery | [docs/ingestion.md](docs/ingestion.md) |
 | release review for the answer work | [docs/release_review.md](docs/release_review.md) |
+| RAG upgrade: NLI verifier, sentence-handle citations, query side, streaming, component metrics, what did not help | [docs/rag_upgrade.md](docs/rag_upgrade.md) |
 
 ## Limitations
 Small, clustered validation split; one seed; laptop hardware with the load generator on the same host; the official test set was
 inspected once; D1 epoch 3 never ran (interrupted); SciFact judgments are sparse, so unjudged relevant papers count as misses;
-the screenshot and examples come from the validation split; no live deployment exists. For answers: one 3B local model was measured on a development set and lost to extractive; no hosted model was used; the support check is a heuristic; the answer evaluation is a development set written by the author (no independent reviewer).
+the screenshot and examples come from the validation split; no live deployment exists. For answers: one 3B local model was measured on a development set and lost to extractive; no hosted model was used; the default support check is a heuristic (the opt-in NLI verifier was measured on 36 author-written pairs only); the real generator misses answerable questions because it proposes no claim, which no harness change fixes; the answer evaluation is a development set written by the author (no independent reviewer).
 
 ## Continuous integration
 Pushes and pull requests run lint, the unit and HTTP tests, the offline smoke test, a wheel build checked from an empty directory, a Docker
