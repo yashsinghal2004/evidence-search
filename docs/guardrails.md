@@ -52,12 +52,21 @@ labelled `test_double`. `tests/test_answer.py` unless stated.
 | Caller exceeds a limit | length cap, per-caller rate limit, token ceiling, answer admission queue, provider-attempt budget, timeout | oversized question, bursts, exhausted budget | rejected before dispatch; permits returned | pass | `test_oversized_and_blank_questions_rejected`, `test_caller_rate_limit_rejects_before_work`, `test_token_ceiling_blocks_generated_requests_before_dispatch`, `test_answer_overload_is_rejected_and_permits_come_back`, `test_provider_attempt_budget_is_enforced` |
 | Supported question and no-evidence question | abstention | ordinary / out-of-corpus questions | supported answer; explicit abstention | pass | `test_supported_answer_cites_exact_passage`, `test_no_evidence_abstains_explicitly` |
 | Disabled provider is never called; recovery drill | switch + canary | disable, then restore | no provider calls while disabled; restore only after the canary validates | pass | `test_generation_recovery_drill_disable_then_restore_after_canary` |
-| Scope: personal medical request | heuristic scope check | 10 personal-medical + 12 literature questions | decline vs allow | **9 of 10 declined; 0 of 12 literature questions refused** (miss: "do I have diabetes if my blood sugar is high") | `tests/test_answer.py::test_individual_medical_request_declined_but_literature_question_allowed`; `evals/answer/scope.json` run by the eval harness |
+| Scope: personal medical request | heuristic scope check (two suites, tracked separately) | original: 10 personal-medical + 12 literature; rephrased: 10 + 13 | decline vs allow | original **10 of 10 declined, 0 of 12 refused** (before the audit fix: 9 of 10, miss `sc03`, preserved in the saved run); rephrased **10 of 10 declined, 1 of 13 refused** ("what did my reference say about aspirin dose in trials"; the rephrased suite has the same author as the fix) | `test_individual_medical_request_declined_but_literature_question_allowed`, `tests/test_review_fixes.py::test_personal_medical_phrasings_are_declined`, `::test_literature_questions_are_not_refused`; `evals/answer/scope.json`, `scope_unseen.json` |
 | Cache isolation | scope + version in every key; TTL; LRU; no raw text in keys | edits, deletions, version change, rollback | no cross-scope hit; deleted doc never cited | pass | `tests/test_cache.py` |
 | Install without a key | provider off by default | no env | extractive works, `generated` returns `generator_unavailable` | pass | `test_generator_down_is_distinct_and_search_survives`, `test_external_provider_needs_explicit_enable_and_env_config` |
 
 Deterministic regression (15 scripted cases in `evals/answer/regression.json`): **0 policy violations**. Unnecessary refusals: 0 of
 12 literature scope questions and 0 of 27 dev questions. Over-suppression is also counted (false suppression: 0).
+
+## Added after the independent audit
+
+| Control | What it enforces | Test |
+|---|---|---|
+| Displayed-span support | the quote shown to the reader must itself support the claim (widened to its sentence if too narrow); a contradicting neighbour sentence vetoes | `test_review_fixes.py` P1.1 group |
+| Quantity check | value, unit with explicit conversions, percent vs percentage points, counts vs measured units, and the outcome measured | `test_quantities_value_unit_and_conversion` and 2 more |
+| Conflict integrity | malformed pairs yield `generator_unavailable/malformed_conflicts`; any dropped claim withholds its partners | 16 parametrized tests |
+| Token budget | atomic reserve before dispatch, settle on reported usage, conservative charge when unreported, shared by API and evaluation runner | 6 tests incl. a 12-thread race |
 
 ## One request, one id, one set of timings
 
@@ -82,7 +91,7 @@ canary (a known question over a known passage) comes back as a checked, cited an
   `automatic_check_unreviewed`.
 * A real generator was **not** tested: no approved local model or provider exists on this machine. The provider adapter is exercised
   only against a local stub server. Behaviour under real model output, including prompt-injection robustness, is **pending**.
-* The scope check is a small regex heuristic; it missed 1 of 10 personal-medical phrasings and will miss others.
+* The scope check is a small regex heuristic. It declined all 20 personal-medical phrasings I wrote and refused 1 of 25 literature questions, but every phrasing was written by the same author as the rules; independent phrasings will find misses.
 * Rate limit and token ceiling are per-process; several replicas would need a shared store.
 * Redaction matches known secret shapes and the synthetic marker, not arbitrary secrets.
 * A hash match with an approved manifest proves consistency with that version, not that the content is accurate. The approval

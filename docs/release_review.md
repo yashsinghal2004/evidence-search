@@ -83,3 +83,23 @@ or arrange the 40 to 60 reviewed questions. Either unblocks the next verdict; ne
 passage and a support check passes, otherwise it abstains; wrote 80 offline tests and a pass/fail/insufficient-evidence release
 comparator, found and fixed an off-topic-answer defect (15/19 to 19/19 correct on a 29-case development set), and built an incremental,
 resumable, rollback-safe embedding pipeline verified on 100,000 documents (0 re-embeddings on an identical rerun)."
+
+---
+
+# Addendum: independent audit round (2026-12-27)
+
+Findings, fixes and before/after reproduction: [review_response.md](review_response.md). Generator plan: [generator_setup.md](generator_setup.md).
+
+| Check (local, Windows, `.venv`) | Outcome |
+|---|---|
+| `pytest -q -rs`, real artifacts required, offline | **343 passed, 0 skipped** (was 266; +75 audit regressions, +2 earlier) |
+| `ruff check .`, `ruff format --check .` | clean (106 files) |
+| `smoke`, `demo`, `selfcheck --spawn` (17/17), `evidence --check` | all OK |
+| Docker `lite` rebuilt on the new code, `selfcheck --url` 17/17, `demo` inside the container | OK |
+| Docker `ml` rebuilt on the new code, real artifacts mounted read-only, variants A,E | `selfcheck --url --real` 16/16 passed; `/v1/answer` returned a cited extractive answer from the real index (CPU) |
+| Protected artifacts (267 files) hashed before and after | 0 changed or removed |
+| Remote CI | not run (nothing pushed) |
+
+Verdict: the audit's defects are fixed and pinned by tests; the extractive release candidate stands. A generated-answer or
+quality claim is still **not** supported: no real model has run and no reviewer data exists. Next decision: approve the ~2 GB local
+model download (Qwen2.5-3B via Ollama) for one development-set run, and/or arrange the 40 to 60 reviewed questions.

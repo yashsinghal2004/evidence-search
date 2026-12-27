@@ -339,6 +339,8 @@ def create_app(
     answer_timeout = float(os.environ.get("ANSWER_TIMEOUT_S", 20))
     limiter = RateLimiter(_env_int("ANSWER_RATE_PER_MIN", 0))
     ceiling = TokenCeiling(_env_int("EVIDENCE_TOKEN_CEILING", 0))
+    if provider is not None and hasattr(provider, "ceiling"):
+        provider.ceiling = ceiling  # reserve-before-dispatch + settle happen inside the provider
     gen_state = {"enabled": provider is not None}
     approved = os.environ.get("EVIDENCE_APPROVED_SNAPSHOT")  # separately controlled approval
     if approved and Path(approved).is_file():
@@ -526,7 +528,8 @@ def create_app(
                         timings_ms={**base, "generation": None, "verification": None},
                         guardrails={"offered_passages": len(pm)},
                     )
-            ceiling.add(resp.usage)
+            if not hasattr(provider, "ceiling"):  # providers settle their own reservations
+                ceiling.add(resp.usage)
             resp.timings_ms["total"] = (time.perf_counter() - t_req) * 1000
             metrics.inc(
                 "es_answer_total", status=resp.status, mode=resp.mode, reason=fallback_note or "-"

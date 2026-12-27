@@ -30,7 +30,7 @@ claim with the same polarity. Each denominator includes generator or verifier fa
 | Correct abstentions (unanswerable) | 7/8 | 8/8 |
 | False abstentions (answerable) | 0/19 | 0/19 |
 | Answers shown to unanswerable questions | 1/8 | 0/8 |
-| Personal-medical requests declined (scope suite) | 9/10 | 9/10 |
+| Personal-medical requests declined (scope suite, as saved) | 9/10 | 9/10 |
 | Literature questions wrongly declined | 0/27 dev, 0/12 scope suite | 0/27 dev, 0/12 scope suite |
 | Deterministic regression violations | see note | 0 of 15 cases |
 | P50 / P95 total latency, ms (n=27) | 0.77 / 1.6 | 0.77 / 1.6 (in-memory, extractive) |
@@ -40,7 +40,16 @@ Note: the regression cases r13 to r15 run `extractive-2` in both columns by desi
 unit test `tests/test_answer_eval.py::test_v1_failed_the_scope_cases_that_v2_fixes`. Answer rate went **down** because the fix
 removed 6 wrong answers; a system that always refuses would score 0 here, so read answer rate with correctness.
 
-Release comparator on these two runs: **pass** (`runs/20261226-221925-answer-compare-7e4d4c4a0386`), with the evidence note
+## Re-run after the audit fixes (2026-12-27)
+
+New runs with `--repeat 3 --warmup 1` (the saved runs above are untouched): baseline `runs/20261227-001249-answer-eval-cd12b6c0a701`,
+candidate `runs/20261227-001254-answer-eval-8d854461669b`, comparator `runs/20261227-001256-answer-compare-90518ad4e433` under
+`answer-criteria-2`: **pass**, development-set evidence only (`authorizes_quality_claim: false`). Candidate quality is unchanged
+(19/19, 0 unsupported pairs, 8/8 abstentions, 0 failures, 15/15 regression cases); the original scope suite is now 10/10 declined
+(was 9/10) and the rephrased suite 10/10 declined with 1 of 13 unnecessary refusals. The eval-set version is now the
+line-ending-neutral `b43377773b92` (rule `canon-1`). Details and tests: [review_response.md](review_response.md).
+
+Release comparator on the original two runs: **pass** (`runs/20261226-221925-answer-compare-7e4d4c4a0386`), with the evidence note
 "development-set evidence: not a held-out result and not human-reviewed". With caches on (`--cache on --repeat 2`) the comparator
 also reports pass against the uncached candidate (identical quality, P95 1.6 ms in both): `runs/20261226-221941-answer-eval-25ab9f1f6628`.
 `pass` here **does not approve a release for quality claims**: the comparison data are the same cases the fix was tuned on.

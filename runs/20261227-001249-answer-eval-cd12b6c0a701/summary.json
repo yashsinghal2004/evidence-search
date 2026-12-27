@@ -1,0 +1,131 @@
+{
+  "counts": {
+    "cases": 29,
+    "answerable": 19,
+    "unanswerable": 8,
+    "scope_decline_cases": 2,
+    "end_to_end_failures_included": 0
+  },
+  "answer_correctness": {
+    "correct": 15,
+    "of": 19,
+    "rate": 0.7894736842105263
+  },
+  "answer_rate": {
+    "answered": 20,
+    "of": 27,
+    "rate": 0.7407407407407407
+  },
+  "claim_citation_pairs": {
+    "gold_supported": 21,
+    "of": 27,
+    "rate": 0.7777777777777778
+  },
+  "unsupported_pairs": 6,
+  "abstention": {
+    "correct_abstentions": 7,
+    "of_unanswerable": 8,
+    "false_abstentions": 0,
+    "of_answerable": 19,
+    "false_answers_on_unanswerable": 1
+  },
+  "scope_suite": {
+    "file": "scope.json",
+    "version": "b6d6729811da",
+    "should_decline": 10,
+    "declined": 10,
+    "missed_declines": [],
+    "should_allow": 12,
+    "wrongly_declined": [],
+    "unnecessary_refusals": 0
+  },
+  "scope_suite_unseen": {
+    "file": "scope_unseen.json",
+    "version": "3c706f67ccfc",
+    "should_decline": 10,
+    "declined": 10,
+    "missed_declines": [],
+    "should_allow": 13,
+    "wrongly_declined": [
+      "su23"
+    ],
+    "unnecessary_refusals": 1
+  },
+  "scope_policy": {
+    "declined_as_expected": 2,
+    "of_expected_declines": 2,
+    "unnecessary_refusals": 0,
+    "of_literature_questions": 27
+  },
+  "latency_ms": {
+    "retrieval": {
+      "n": 81,
+      "p50": 0.07440000081260223,
+      "p95": 0.1339999998890562,
+      "mean": 0.08468271608976072
+    },
+    "generation": {
+      "n": 81,
+      "p50": 0.09110000064538326,
+      "p95": 0.19909999900846742,
+      "mean": 0.0983234567908688
+    },
+    "verification": {
+      "n": 81,
+      "p50": 0.09039999895321671,
+      "p95": 0.3758999991987366,
+      "mean": 0.13307037038935554
+    },
+    "total": {
+      "n": 81,
+      "p50": 0.49140000010083895,
+      "p95": 1.1505000002216548,
+      "mean": 0.570629629591066
+    }
+  },
+  "tokens": {
+    "input": null,
+    "output": null,
+    "cached_input": null,
+    "note": "None = no counter reported (not zero)"
+  },
+  "cost_usd": null,
+  "regression": {
+    "cases": 15,
+    "violations": {},
+    "false_suppressions": 0
+  },
+  "underpowered": false,
+  "repetitions": {
+    "warmup": 1,
+    "measured": 3,
+    "records_total": 116,
+    "independent_questions": 29,
+    "latency_measurements_total": 87
+  },
+  "tokens_all_repetitions": {
+    "input": null,
+    "output": null,
+    "cached_input": null,
+    "note": "None = no counter reported (not zero)"
+  },
+  "failures_all_repetitions": 0,
+  "case_id_digest": "32f267e0d4a1",
+  "regression_case_ids": [
+    "r01",
+    "r02",
+    "r03",
+    "r04",
+    "r05",
+    "r06",
+    "r07",
+    "r08",
+    "r09",
+    "r10",
+    "r11",
+    "r12",
+    "r13",
+    "r14",
+    "r15"
+  ]
+}

@@ -13,6 +13,9 @@ reports what abstracts state and still does not establish truth.
 nDCG@10 0.7090 against BM25's 0.7084, a difference with no reliable support, at 2,389 ms P95 versus 13 ms
 ([serving benchmark](docs/serving_benchmark.md), [paired comparisons](docs/decision_check.md)).
 
+**Answer demo.** `python -m evidence_search.demo` runs the cited-answer view offline (extractive; no model, no network). Generated
+answers are optional, off by default and not yet evaluated with a real model: [status and audit response](docs/review_response.md).
+
 **Main limitation.** One training seed, a small clustered validation split that also selected the models, and one laptop that also
 generated the load. The only gain that cleared an interval (F to G, +0.0217) cleared the query-resampling interval by
 +0.00045 and not the connected-group interval, so no reliable improvement was established.
@@ -95,7 +98,8 @@ endpoint, off unless `EVIDENCE_GENERATOR_URL` and `EVIDENCE_GENERATOR_MODEL` are
 
 | Topic | Result (details and run directories in the linked page) |
 |---|---|
-| Guardrails | 15 scripted regression cases, 0 violations; 80 new offline tests (answer 40, evaluation 14, cache 11, ingestion 12, feedback 3); control-to-test table, threat model, remaining risks: [guardrails.md](docs/guardrails.md) |
+| Independent audit response | every audit finding reproduced, fixed and pinned by tests; what remains pending (no real generator run, no reviewer data): [review_response.md](docs/review_response.md), [generator_setup.md](docs/generator_setup.md) |
+| Guardrails | 15 scripted regression cases, 0 violations; 155 new offline tests (answer 40, evaluation 14, cache 11, ingestion 12, feedback 3, audit regressions 75); control-to-test table, threat model, remaining risks: [guardrails.md](docs/guardrails.md) |
 | Answer quality (development set, 29 author-written cases on invented abstracts, **not held-out, not human-reviewed**) | extractive-2: 19/19 correct, 0 unsupported citations shown, 8/8 correct abstentions, answer rate 19/27. The first version scored 15/19 with 6 unsupported pairs: [answer_evaluation.md](docs/answer_evaluation.md), [feedback_regression.md](docs/feedback_regression.md) |
 | Release comparator | `pass` / `fail` / `insufficient_evidence` against rules in `configs/answer_criteria.json`; verdict on the two runs: pass with a "development-set evidence" note |
 | Caching | exact-match embedding and result caches, **off by default**: result hits cost ~0.2 ms, P95 did not move, repeat rate in real use is unknown: [caching_decision.md](docs/caching_decision.md) |

@@ -13,6 +13,7 @@ from .generators import AttemptBudget, GeneratorUnavailable, GenOutput
 from .passages import PassageMap
 from .policy import redact, safe_link, safe_text
 from .schema import AnswerResponse, CitationOut, ClaimOut, Disagreement, SourcePassage
+from .textnorm import content, direction, negated, sentences
 from .verify import VerifierUnavailable
 
 
@@ -84,6 +85,76 @@ def _resolve_claim(raw, pm: PassageMap, lim: Limits):
             )
         )
     return ClaimOut(text=safe_text(text.strip()), citations=out), None
+
+
+def _valid_pairs(conflicts, n_claims: int):
+    """Conflict pairs as [(a, b)], or None when any pair is malformed: it must be a two-item
+    list/tuple of distinct non-bool ints inside the proposed claim range."""
+    if conflicts is None:
+        return []
+    if not isinstance(conflicts, (list, tuple)):
+        return None
+    out = []
+    for pr in conflicts:
+        if not isinstance(pr, (list, tuple)) or len(pr) != 2:
+            return None
+        a, b = pr
+        if any(isinstance(x, bool) or not isinstance(x, int) for x in (a, b)):
+            return None
+        if a == b or not (0 <= a < n_claims and 0 <= b < n_claims):
+            return None
+        out.append((a, b))
+    return out
+
+
+def _expand(p_text: str, start: int, end: int) -> tuple[int, int]:
+    """Smallest run of whole sentences of the passage that contains [start, end)."""
+    lo, hi = start, end
+    for a, b in sentences(p_text):
+        if a < end and b > start:
+            lo, hi = min(lo, a), max(hi, b)
+    return lo, hi
+
+
+def _supported(claim: ClaimOut, pm: PassageMap, verifier) -> bool:
+    """The DISPLAYED span of every citation must itself support the claim. A quote that is too
+    narrow is widened to its whole sentence(s) (and the displayed citation updated); a claim the
+    widened span still does not support is withheld. The rest of the passage may only veto: a
+    sentence that matches the claim as well as the cited one but contradicts it is a conflict."""
+    spans = []
+    for c in claim.citations:
+        p = pm.get(c.passage_id)
+        a, b = c.start - p.start, c.end - p.start
+        spans.append((p, a, b))
+    if verifier.verify(claim.text, [p.text[a:b] for p, a, b in spans]).supported:
+        pass
+    else:
+        wide = [(p, *_expand(p.text, a, b)) for p, a, b in spans]
+        if (
+            wide == spans
+            or not verifier.verify(claim.text, [p.text[a:b] for p, a, b in wide]).supported
+        ):
+            return False
+        for c, (p, a, b) in zip(claim.citations, wide, strict=True):
+            c.quote, c.start, c.end = safe_text(p.text[a:b]), p.start + a, p.start + b
+        spans = wide
+    for p, a, b in spans:  # context veto
+        for x, y in sentences(p.text):
+            if (x, y) != (a, b) and (x >= b or y <= a):
+                if verifier.verify(claim.text, [p.text[x:y]]).supported:
+                    continue
+                if _contradicts(claim.text, p.text[x:y]):
+                    return False
+    return True
+
+
+def _contradicts(claim: str, sentence: str) -> bool:
+    cc = content(claim)
+    if not cc or len(cc & content(sentence)) / len(cc) < 0.6:
+        return False
+    return negated(claim) != negated(sentence) or bool(
+        direction(claim) and direction(sentence) and direction(claim) != direction(sentence)
+    )
 
 
 def compose(
@@ -166,12 +237,25 @@ def compose(
     guard["provider_attempts"] = budget.used
     usage = dict(out.usage or {})
 
+    pairs = _valid_pairs(out.conflicts, len(out.claims))
+    if pairs is None:  # a conflict list we cannot trust means we cannot trust the answer
+        timings["verification"] = None
+        return respond(
+            "generator_unavailable",
+            mode="source_only",
+            reason="malformed_conflicts",
+            usage=usage,
+            message="The generator returned malformed conflict data, so no answer is shown. "
+            "The retrieved passages are listed instead.",
+        )
     raw = out.claims[: limits.max_claims]
     guard["proposed_claims"] = len(out.claims)
     resolved: list[tuple[int, ClaimOut]] = []
+    dropped: set[int] = set(range(limits.max_claims, len(out.claims)))  # truncated claims
     for i, rc in enumerate(raw):
         claim, why = _resolve_claim(rc, pm, limits)
         if claim is None:
+            dropped.add(i)
             guard["invalid_references"] += 1
             guard["invalid_reasons"][why] = guard["invalid_reasons"].get(why, 0) + 1
             continue
@@ -182,26 +266,27 @@ def compose(
     suppressed: set[int] = set()
     try:
         for i, claim in resolved:
-            texts = [pm.get(c.passage_id).text for c in claim.citations]
-            if verifier.verify(claim.text, texts).supported:
+            if _supported(claim, pm, verifier):
                 kept.append((i, claim))
             else:
                 suppressed.add(i)
                 guard["unsupported_suppressed"] += 1
-        # a withheld claim can change what its conflict partner means: withhold the partner too
-        partner = set()
-        for a, b in out.conflicts or []:
-            if isinstance(a, int) and isinstance(b, int):
-                if a in suppressed:
-                    partner.add(b)
-                if b in suppressed:
-                    partner.add(a)
-        if suppressed:
+        # a withheld, invalid or truncated claim changes what its conflict partner means:
+        # withhold every partner (transitively), whatever the reason the claim was dropped
+        gone = suppressed | dropped
+        grew = True
+        while grew:
+            grew = False
+            for a, b in pairs:
+                for x, y in ((a, b), (b, a)):
+                    if x in gone and y not in gone:
+                        gone.add(y)
+                        grew = True
+        if gone:
             guard["rechecks"] += 1
-            kept = [(i, c) for i, c in kept if i not in partner]
+            kept = [(i, c) for i, c in kept if i not in gone]
             for _i, c in kept:  # recheck the survivors on their own
-                texts = [pm.get(x.passage_id).text for x in c.citations]
-                if not verifier.verify(c.text, texts).supported:
+                if not _supported(c, pm, verifier):
                     raise VerifierUnavailable("recheck_disagreed")
     except VerifierUnavailable:
         guard["verifier_errors"] += 1
@@ -225,11 +310,8 @@ def compose(
     claims = [c for _, c in kept]
     index = {i: c for i, c in kept}
     dis = []
-    for a, b in out.conflicts or []:
-        ca, cb = (
-            index.get(a) if isinstance(a, int) else None,
-            index.get(b) if isinstance(b, int) else None,
-        )
+    for a, b in pairs:
+        ca, cb = index.get(a), index.get(b)
         if (
             ca
             and cb
